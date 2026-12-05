@@ -218,10 +218,7 @@ mission you cannot fly today.
 **Today.** The game uses patched conics: one body pulls on you at a time, and bodies run on
 fixed rails. That is why orbits are exact at any time warp. The verification suite already
 contains an independent n-body integrator and measures how far the two models differ, so the
-reference to test against exists. The engine now has seams for it: where the bodies are, what
-pulls on a ship, how a ship on rails moves, and the system itself are each behind a replaceable
-provider, and the shipped providers reproduce today's model exactly
-([ENGINE_SEAMS.md](ENGINE_SEAMS.md)).
+reference to test against exists.
 
 **Building it.** An integrator that stays accurate and fast under high time warp, a map that
 can draw paths that are not conic sections, and a planner that still helps you. It must stay

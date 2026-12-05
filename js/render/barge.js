@@ -5,7 +5,7 @@
 //
 // Local frame: +X along the deck's long side, +Y up, +Z to its right; the origin is the centre of the deck's top
 // surface. The physics knows the deck as a level rectangle of exactly this length and width at this height
-// (Body.deckAt, js/core/systemdata.js: BARGE); everything drawn above the deck stands outside the marked landing circle,
+// (Body.deckAt, js/core/bodies.js: BARGE); everything drawn above the deck stands outside the marked landing circle,
 // at the four corners, so that what is drawn and what is solid agree where a booster lands.
 // Two meshes: the lit structure (vertex colours) and the lamps (unlit). No textures, about 1,500 triangles.
 import * as THREE from '../lib/three.module.min.js';

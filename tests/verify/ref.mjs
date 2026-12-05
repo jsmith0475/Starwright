@@ -31,12 +31,12 @@ export const arr = v => [v.x, v.y, v.z];                 // game Vector3 -> arra
 export const angleBetween = (a, b) => Math.atan2(norm(cross(a, b)), dot(a, b));
 
 // ------------------------------------------------------------------------------------------ system data
-/** Parse the DEFS table of js/core/systemdata.js as data (no game code is executed). */
+/** Parse the DEFS table of js/core/bodies.js as data (no game code is executed). */
 export function readSystem() {
-  const src = readFileSync(join(HERE, '../../js/core/systemdata.js'), 'utf8');
+  const src = readFileSync(join(HERE, '../../js/core/bodies.js'), 'utf8');
   const i0 = src.indexOf('const DEFS = [');
   const i1 = src.indexOf('\n];', i0);
-  if (i0 < 0 || i1 < 0) throw new Error('DEFS table not found in systemdata.js');
+  if (i0 < 0 || i1 < 0) throw new Error('DEFS table not found in bodies.js');
   const seaM = /const VERDA_SEA = (-?[\d.]+)/.exec(src);
   const defs = new Function('VERDA_SEA', 'return ' + src.slice(i0 + 'const DEFS = '.length, i1 + 2))(seaM ? +seaM[1] : 0);
   const byId = {};
