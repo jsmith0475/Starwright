@@ -11,8 +11,8 @@ Run it yourself:
     node tests/verify/run.mjs --only 3f    one group
     npm test                               the unit suite, which includes tests/unit/physics_verify.test.js
 
-Last full run (5 December 2026, branch `claude/nbody-core` at 7cb1d00, on Jerry's Mac): **2,183 checks passed, 0 failed,
-266 informational rows**, 418 s. Unit suite (at 6ab762d, same unit tests): 600 tests, 0 failures.
+Last full run (5 December 2026, branch `claude/nbody-core` at 56d941f, after merging the engine seams, on Jerry's Mac):
+**2,183 checks passed, 0 failed, 266 informational rows**, 390 s. Unit suite: 614 tests, 0 failures.
 
 ## 1. The model the game uses
 
