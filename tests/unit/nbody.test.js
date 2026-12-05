@@ -2,7 +2,6 @@
 // Tolerances are set from the expected size of each error (stated beside each), not tuned to the results.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import { Vector3 } from '../../js/lib/three.module.min.js';
 import { Orbit } from '../../js/core/orbit.js';
 import { NBody, SCHEMES } from '../../js/core/nbody/integrator.js';
@@ -301,12 +300,9 @@ test('C1: moon around a planet returns after its C1 period, not its rails period
   assert.ok(eC1 < 0.2 * eRails, `closure after C1 period ${eC1} m, after rails period ${eRails} m`);
 });
 
-test('C1: systemFromGame matches systemFromDefs on the DEFS table of bodies.js', () => {
-  // parse DEFS as data (it is not exported); VERDA_SEA is the only identifier it uses
-  const src = readFileSync(new URL('../../js/core/bodies.js', import.meta.url), 'utf8');
-  const i0 = src.indexOf('const DEFS = ['), i1 = src.indexOf('\n];', i0);
-  const sea = /const VERDA_SEA = (-?[\d.]+)/.exec(src);
-  const defs = new Function('VERDA_SEA', 'return ' + src.slice(i0 + 'const DEFS = '.length, i1 + 2))(sea ? +sea[1] : 0);
+test('C1: systemFromGame matches systemFromDefs on the stock body table (systemdata.js)', async () => {
+  // the body table moved from bodies.js to js/core/systemdata.js with the engine seams (pull request 55)
+  const { DEFS: defs } = await import('../../js/core/systemdata.js');
   for (const t of [0, 5e7]) {
     const a = systemFromDefs(defs, t), b = systemFromGame(SYSTEM, t);
     assert.deepEqual(a.ids, b.ids);

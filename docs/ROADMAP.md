@@ -218,7 +218,10 @@ mission you cannot fly today.
 **Today.** The game uses patched conics: one body pulls on you at a time, and bodies run on
 fixed rails. That is why orbits are exact at any time warp. The verification suite already
 contains an independent n-body integrator and measures how far the two models differ, so the
-reference to test against exists.
+reference to test against exists. The engine now has seams for it: where the bodies are, what
+pulls on a ship, how a ship on rails moves, and the system itself are each behind a replaceable
+provider, and the shipped providers reproduce today's model exactly
+([ENGINE_SEAMS.md](ENGINE_SEAMS.md)).
 
 **Built so far (phase 1 of 3, December 2026).** The n-body core exists but is not yet wired into
 flight: a fixed-step symplectic integrator, self-consistent starting states (moon periods now
@@ -226,7 +229,7 @@ count the moon's own mass), an ephemeris baker and table reader, and a second, i
 reference written by a different agent. The real Solar System, started from JPL Horizons, stays
 within 2e-5 rad of Horizons over ten years. See [NBODY.md](NBODY.md) and section 8 of
 [PHYSICS_VERIFICATION.md](PHYSICS_VERIFICATION.md). Next: the map overlay of the true path and
-the switch that hands the bodies' positions to the game (engine-seams pull request 55 first).
+the switch that hands the bodies' positions to the game through the ephemeris-provider seam (pull request 55).
 
 **Building it.** An integrator that stays accurate and fast under high time warp, a map that
 can draw paths that are not conic sections, and a planner that still helps you. It must stay
