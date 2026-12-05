@@ -11,7 +11,7 @@
 //   node tests/e2e/kit.mjs            KIT_UPDATE_BASELINES=1 rewrites the picture baselines
 // Output: tests/out/kit/*.png (current pictures and any diff images).
 import { startServer, loadPlaywright, CHROMIUM_ARGS } from './server.mjs';
-import { kitPictures, kitOpen, kitSettle, KIT_ROOT, KIT_SIZE } from './kit_pictures.mjs';
+import { kitPictures, kitOpen, kitSettle, KIT_ROOT, KIT_SIZE, KIT_DSF } from './kit_pictures.mjs';
 
 const { chromium } = await loadPlaywright();
 const t0 = Date.now();
@@ -145,7 +145,7 @@ function pageHelpers() {
 }
 
 const server = await startServer(KIT_ROOT);
-const browser = await chromium.launch({ args: CHROMIUM_ARGS });
+const browser = await chromium.launch(process.env.KIT_CHANNEL ? { channel: process.env.KIT_CHANNEL } : { args: CHROMIUM_ARGS });
 let where = 'start';
 const errors = [];
 function watch(page) {
@@ -160,7 +160,7 @@ const ev = (page, fn, arg) => page.evaluate(fn, arg);
 const frames = page => kitSettle(page);
 
 try {
-  const ctx = await browser.newContext({ viewport: KIT_SIZE, deviceScaleFactor: 1 });
+  const ctx = await browser.newContext({ viewport: KIT_SIZE, deviceScaleFactor: KIT_DSF });
   await ctx.addInitScript(pageHelpers);
   const page = await ctx.newPage(); page.setDefaultTimeout(30000);
   watch(page);

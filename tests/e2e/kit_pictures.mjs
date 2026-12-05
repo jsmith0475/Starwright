@@ -18,6 +18,8 @@ export const KIT_SIZE = { width: 1280, height: 800 };
 export const KIT_DIFF_LEVEL = 24;       // a pixel differs when some channel moves by more than this
 export const KIT_DIFF_SHARE = 0.005;    // a picture fails when more than this share of pixels differ
 
+// KIT_CHANNEL=chrome uses the installed Chrome (as on Jerry's Mac); KIT_DSF=2 takes retina pictures.
+export const KIT_DSF = Number(process.env.KIT_DSF) || 1;
 export function kitPlatformKey(dsf) { return `${process.platform}-dpr${dsf}`; }
 
 /** Open one gallery screen under one theme, still, and wait until it has drawn. */
@@ -73,7 +75,7 @@ export async function kitCompare(page, pngA, pngB) {
  * Picture every screen x theme and compare with this platform's baselines.
  *   ok(cond, what)  the suite's check counter;  note(what)  a remark that is neither pass nor fail
  */
-export async function kitPictures(page, baseUrl, { ok, note, dsf = 1, update = process.env.KIT_UPDATE_BASELINES === '1' }) {
+export async function kitPictures(page, baseUrl, { ok, note, dsf = KIT_DSF, update = process.env.KIT_UPDATE_BASELINES === '1' }) {
   fs.mkdirSync(KIT_OUT, { recursive: true });
   const dir = path.join(HERE, 'kit_baselines', kitPlatformKey(dsf));
   fs.mkdirSync(dir, { recursive: true });
@@ -115,9 +117,9 @@ if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.ar
   const ok = (cond, what) => { checks++; if (!cond) { problems.push('FAILED: ' + what); console.log('  ✗ ' + what); } else console.log('  ✓ ' + what); return !!cond; };
   const note = what => { notes.push(what); console.log('  · ' + what); };
   const server = await startServer(KIT_ROOT);
-  const browser = await chromium.launch({ args: CHROMIUM_ARGS });
+  const browser = await chromium.launch(process.env.KIT_CHANNEL ? { channel: process.env.KIT_CHANNEL } : { args: CHROMIUM_ARGS });
   try {
-    const ctx = await browser.newContext({ viewport: KIT_SIZE, deviceScaleFactor: 1 });
+    const ctx = await browser.newContext({ viewport: KIT_SIZE, deviceScaleFactor: KIT_DSF });
     const page = await ctx.newPage();
     page.on('console', m => { if (m.type() === 'error' && !/^\[\.WebGL/.test(m.text())) problems.push('console: ' + m.text()); });
     page.on('pageerror', e => problems.push('page error: ' + (e.stack || e.message)));
