@@ -8,9 +8,10 @@ import { World } from '../../js/core/world.js';
 import { Vessel } from '../../js/core/vessel.js';
 import { Craft, stockCrafts } from '../../js/core/craft.js';
 import { SYSTEM } from '../../js/core/bodies.js';
-import { CentralGravity } from '../../js/core/gravity.js';
+import { CentralGravity, CENTRAL_GRAVITY, gravityFor } from '../../js/core/gravity.js';
 
 const home = SYSTEM.home;
+const homeSystem = home.system;   // the stock system, put back after every swap
 const Y = new Vector3(0, 1, 0);
 const stock = name => stockCrafts().find(c => c.name === name);
 
@@ -64,7 +65,7 @@ function chuteDescent() {
 }
 
 test('gravity seam: a powered flight with the default model is bit-identical to one with CentralGravity set explicitly', () => {
-  assert.equal(home.system && home.system.gravity, undefined, 'this test assumes no gravity model set on the home body by default');
+  assert.equal(gravityFor(home), CENTRAL_GRAVITY, 'this test assumes the stock system uses central gravity');
   const a = poweredFlight();
   const b = withSystem(home, { gravity: new CentralGravity() }, poweredFlight);
   assert.deepEqual(b, a);
@@ -102,7 +103,7 @@ test('gravity seam: a perturbing model adds its acceleration to a coasting vesse
   const acc = new Vector3(2e-3, -1e-3, 5e-4);
   const model = new ConstantPerturbation(acc);
   const per = withSystem(home, { gravity: model }, coast);
-  assert.equal(home.system && home.system.gravity, undefined, 'the system was put back');
+  assert.equal(home.system, homeSystem, 'the system was put back');
   const T = ref.t;
   const dv = per.v.vel.clone().sub(ref.v.vel);
   for (const k of ['x', 'y', 'z']) {
