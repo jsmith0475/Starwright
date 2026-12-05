@@ -294,7 +294,11 @@ export function executeNode(world, vessel = world.active, opts = {}) {
         mode(v, 'maneuver');
         v.ctrl.throttle = 0;
         if (ut < st.tStart - 22) { if (o.useWarp && world.warpTarget === null) world.warpTo(st.tStart - 20); break; }
-        if (ut >= st.tStart) { c.phase = 'burn'; dir0.copy(bv).normalize(); }
+        // The burn starts here, so what the engines deliver counts from here. The vessel freezes the remainder by
+        // itself only inside a window sized for the engines burning now; a burn begun on a strong, nearly empty stage
+        // and finished on a weak one starts outside it, and everything burned before the window opened went uncounted
+        // (an 800 m/s node flown as 988 m/s).
+        if (ut >= st.tStart) { c.phase = 'burn'; if (typeof v.captureRem === 'function') { v.captureRem(node, ut); v.burnVector(ut, bv); } dir0.copy(bv).normalize(); }
         break;
       case 'burn': {
         mode(v, 'maneuver');

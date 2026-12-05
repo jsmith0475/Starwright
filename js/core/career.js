@@ -495,6 +495,7 @@ export class Career {
       ut: this.ut, tech: [...this.tech], milestones: [...this.milestones],
       roster: this.roster.map(c => ({ ...c })), scienceLog: { ...this.scienceLog }, crafts: this.crafts,
       flightState: this.flightState, flightLog: this.flightLog, settings: { ...this.settings },
+      ...(Array.isArray(this.flags) && this.flags.length ? { flags: this.flags } : {}),   // planted flags outlive the flight that planted them
       grants: this.grants, facilities: { ...this.facilities }, contracts: this.contracts.toJSON(),
       ...(this.scenario ? { scenario: JSON.parse(JSON.stringify(this.scenario)) } : {}),
     };
@@ -546,6 +547,7 @@ export class Career {
     if (o.scienceLog && typeof o.scienceLog === 'object') c.scienceLog = { ...o.scienceLog };
     if (o.crafts && typeof o.crafts === 'object') c.crafts = { ...o.crafts };
     c.flightState = o.flightState ?? null;
+    if (Array.isArray(o.flags)) c.flags = JSON.parse(JSON.stringify(o.flags));
     if (o.flightLog && typeof o.flightLog === 'object') c.flightLog = JSON.parse(JSON.stringify(o.flightLog));
     c.settings = { ...DEFAULT_SETTINGS, ...(o.settings && typeof o.settings === 'object' ? o.settings : {}) };
     c.grants = o.grants | 0;
@@ -837,6 +839,25 @@ export class Career {
   }
 
   // Stand a flight down without it counting (e.g. revert to builder). → names released.
+  /**
+   * Pips marked "assigned" who are aboard nothing in the saved flight go back to "available". → the names freed.
+   * (A flight that never reached the save, or a vessel removed without an event, used to strand them for good.)
+   */
+  reconcileCrew() {
+    const aboard = new Set();
+    const walk = o => {
+      if (!o || typeof o !== 'object') return;
+      if (Array.isArray(o)) { for (const x of o) walk(x); return; }
+      for (const k of Object.keys(o)) {
+        if (k === 'crew' && Array.isArray(o[k])) { for (const n of o[k]) if (typeof n === 'string') aboard.add(n); }
+        else walk(o[k]);
+      }
+    };
+    walk(this.flightState && this.flightState.vessels);
+    const out = [];
+    for (const p of this.roster || []) if (p.status === 'assigned' && !aboard.has(p.name)) { p.status = 'available'; out.push(p.name); }
+    return out;
+  }
   releaseCrew(names = []) {
     const out = [];
     for (const n of names) {
@@ -1012,6 +1033,16 @@ export class Career {
     return { milestoneId: m.id, id: m.id, title: m.title, desc: m.desc, funds: m.funds, science: m.science, rep: m.rep };
   }
 
+  /**
+   * Drop flight-log entries of vessels that no longer exist. `ids` = the ids alive in the world now. Vessel ids start
+   * again at 1 in every new world, and a vessel that left without a "recovered" or "destroyed" event (terminated,
+   * discarded, rolled off the pad, absorbed by a docking) used to leave its entry behind for the next vessel 1 to
+   * inherit: a pad hop was paid "Home in One Piece" on the strength of a ship terminated in orbit.
+   */
+  pruneFlightLog(ids) {
+    const keep = new Set([...ids].map(String));
+    for (const k of Object.keys(this.flightLog)) if (!keep.has(k)) delete this.flightLog[k];
+  }
   _log(vessel) {
     const id = String(vessel.id ?? vessel.name ?? '?');
     const log = this.flightLog[id] || (this.flightLog[id] = { reachedSpace: false, landedOn: [], visited: [], orbited: [] });

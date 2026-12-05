@@ -1711,7 +1711,9 @@ export class Vessel {
     debris.w.z += hash3(dec.id, this.stageIndex, 2) * k;
     events.push({ type: 'decouple', vessel: this, debris, part: dec });
     // a stack separator fires at both ends: its second plane lets the ring go a moment later (see _shedRing)
-    if (dec.def.shape === 'decoupler' && debris.parts.size > 1) debris.ringDue = { id: dec.id, t: TUNING.RING_DELAY };
+    // (not for a stack standing on the ground: nothing has pulled the stages apart there, the ring is still round the
+    // upper engine, and letting it go struck the bell and cost the vessel and its crew. It stays on the dropped stage.)
+    if (dec.def.shape === 'decoupler' && debris.parts.size > 1 && !this.landed) debris.ringDue = { id: dec.id, t: TUNING.RING_DELAY };
   }
   /** The second plane of a stack separator. The ring stays on the stage it was dropped with for RING_DELAY seconds, long
    *  enough for the engine above to pull clear of the lattice round its bell, and is then thrown off sideways at RING_KICK m/s
@@ -1788,10 +1790,35 @@ export class Vessel {
     if (!hasCmd) d.ctrl.throttle = 0;
     d.updateResources();
     // what is left
+    const com0 = this.com.clone();
     this._filterStages();
     this._rebuild();
     this._updateMass(true);
+    this._repin(com0, false);
     return d;
+  }
+  /**
+   * A resting vessel is held by its centre of mass. When parts leave it (a stage dropped, a payload released, a part
+   * destroyed) the centre of mass moves in the craft, and holding the new one at the old point moved every part that
+   * was left: a lander sank 2.6 m into its own descent stage, a carrier hung 3.9 m in the air. Here the hold follows
+   * the centre of mass, so the parts stay where they stood.
+   * `com0` = the centre of mass (craft frame) before the change.
+   */
+  _repin(com0, wake) {
+    const s = this.surface;
+    if (!this.landed || !s || this.type === 'eva') return;
+    const body = this.body;
+    const d = new Vector3().copy(this.com).sub(com0).applyQuaternion(s.qRel);
+    const p = new Vector3().copy(s.dir).multiplyScalar(body.radius + s.h).add(d);
+    const R = p.length();
+    if (!(R > 0)) return;
+    s.dir.copy(p).multiplyScalar(1 / R); s.h = R - body.radius;
+    s.fixed = true; s.gh = undefined;          // a pad or runway stand becomes an ordinary rest: it no longer sits on its lowest point
+    // Parts that broke off wake it to settle on what is left. A stage or payload let go on purpose does not: the
+    // vessel may be standing on the piece it dropped, and vessels do not rest on one another in this model, so
+    // woken it fell through its own descent stage to the ground.
+    if (wake) this._wake = true;
+    this.syncLanded(this._lastUt || 0);
   }
   _filterStages() {
     const out = [];
@@ -1846,8 +1873,10 @@ export class Vessel {
       events.push({ type: 'decouple', vessel: this, debris, part: null });
     }
     this._filterStages();
+    const com0 = this.com.clone();
     this._rebuild();
     this._updateMass(true);
+    this._repin(com0, true);
     if (!hadControl) {
       const cmd = this._commands[0];
       if (!cmd || (this.type !== 'debris' && !this._commands.some(c => c.def.command !== 'crew' || c.crew.length))) {
@@ -2218,13 +2247,36 @@ export class Vessel {
   burnVector(t, out = new Vector3()) {
     const node = this.nodes[0];
     if (!node) return null;
-    if (node.rem) return out.set(node.rem.x, node.rem.y, node.rem.z);
+    if (node.rem) { this._rebaseRem(node, t); return out.set(node.rem.x, node.rem.y, node.rem.z); }
+    return this._planVector(t, node.t, node.dv, out);
+  }
+  /** A node's planned burn (inertial, m/s) on the present orbit: its three parts on the orbit's axes at `nodeT`. */
+  _planVector(t, nodeT, dv, out = new Vector3()) {
     const o = this.getOrbit(t);
     let r, v;
-    if (node.t > t) { const s = o.stateAt(node.t); r = s.r; v = s.v; } else { r = this.pos; v = this.vel; }
+    if (nodeT > t) { const s = o.stateAt(nodeT); r = s.r; v = s.v; } else { r = this.pos; v = this.vel; }
     const b = maneuverBasis(r, v);
-    const dv = node.dv;
     return out.set(0, 0, 0).addScaledVector(b.prograde, dv.prograde || 0).addScaledVector(b.normal, dv.normal || 0).addScaledVector(b.radial, dv.radial || 0);
+  }
+  /** Freeze what is left of a node as an inertial vector, remembering the plan it was taken from. No-op if frozen. */
+  captureRem(node, t) {
+    if (!node || node.rem) return;
+    const bv = this._planVector(t, node.t, node.dv);
+    node.rem = { x: bv.x, y: bv.y, z: bv.z };
+    node.remFor = { t: node.t, prograde: node.dv.prograde || 0, normal: node.dv.normal || 0, radial: node.dv.radial || 0 };
+  }
+  /**
+   * A node edited after its burn began (map handles, the delta-v field, a time shift): the frozen remainder follows
+   * the edit, by the difference between the new plan and the old one on the present orbit. Without this the map
+   * showed the edited plan while the navball, "delta-v remaining" and the programs kept flying the old burn.
+   */
+  _rebaseRem(node, t) {
+    const f = node.remFor, d = node.dv;
+    if (!f) { node.remFor = { t: node.t, prograde: d.prograde || 0, normal: d.normal || 0, radial: d.radial || 0 }; return; }
+    if (f.t === node.t && f.prograde === (d.prograde || 0) && f.normal === (d.normal || 0) && f.radial === (d.radial || 0)) return;
+    const was = this._planVector(t, f.t, f, new Vector3()), now = this._planVector(t, node.t, d, new Vector3());
+    node.rem.x += now.x - was.x; node.rem.y += now.y - was.y; node.rem.z += now.z - was.z;
+    node.remFor = { t: node.t, prograde: d.prograde || 0, normal: d.normal || 0, radial: d.radial || 0 };
   }
   addNode(t, dv) {
     const node = { t, dv: { prograde: dv.prograde || 0, normal: dv.normal || 0, radial: dv.radial || 0 } };
@@ -3006,11 +3058,9 @@ export class Vessel {
     // maneuver-node bookkeeping: subtract the dv the engines delivered
     if ((thrFx || thrFy || thrFz) && this.nodes.length) {
       const node = this.nodes[0];
-      if (!node.rem && Math.abs(node.t - ut) < Math.max(90, 1.5 * this.burnTime(this.nodeDv || 1))) {
-        const bv = this.burnVector(ut, _d);
-        node.rem = { x: bv.x, y: bv.y, z: bv.z };
-      }
+      if (!node.rem && Math.abs(node.t - ut) < Math.max(90, 1.5 * this.burnTime(this.nodeDv || 1))) this.captureRem(node, ut);
       if (node.rem) {
+        this._rebaseRem(node, ut);
         _b.set(thrFx * im * dt, thrFy * im * dt, thrFz * im * dt).applyQuaternion(q);
         node.rem.x -= _b.x; node.rem.y -= _b.y; node.rem.z -= _b.z;
       }
@@ -4360,7 +4410,7 @@ export class Vessel {
       onRails: this.onRails, orbit: this.onRails && this.orbit ? this.orbit.toJSON() : null,
       ctrl: { ...this.ctrl }, sasTarget: this.sasTarget ? this.sasTarget.toArray() : null, sasDir: j3(this.sasDir), bank: this.bank || undefined,
       sasCoast: this._sasCoast, targetId: this.targetId,
-      nodes: this.nodes.map(n => ({ t: n.t, dv: { ...n.dv }, rem: n.rem ? { ...n.rem } : undefined })),
+      nodes: this.nodes.map(n => ({ t: n.t, dv: { ...n.dv }, rem: n.rem ? { ...n.rem } : undefined, remFor: n.rem && n.remFor ? { ...n.remFor } : undefined })),
       science: this.science.map(r => ({ ...r })), launched: this.launched, launchUt: this.launchUt,
       situation: this.situation, sunlit: this.sunlit, hot: this._hot,
       heatRec: this.peakTempRatio > 0 ? [Math.round(this.peakHeatFlux), +this.peakTempRatio.toFixed(4), Math.round(this.heatLoad), +this.ablated.toFixed(2)] : undefined,
@@ -4414,7 +4464,7 @@ export class Vessel {
     v.bank = +o.bank || 0;
     v._sasCoast = !!o.sasCoast;
     v.targetId = o.targetId ?? null;
-    v.nodes = (o.nodes || []).map(n => { const r = { t: n.t, dv: { ...n.dv } }; if (n.rem) r.rem = { ...n.rem }; return r; });
+    v.nodes = (o.nodes || []).map(n => { const r = { t: n.t, dv: { ...n.dv } }; if (n.rem) { r.rem = { ...n.rem }; if (n.remFor) r.remFor = { ...n.remFor }; } return r; });
     v.science = (o.science || []).map(r => ({ ...r }));
     v.launched = !!o.launched; v.launchUt = o.launchUt || 0;
     v.situation = o.situation || 'flying';
