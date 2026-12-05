@@ -70,6 +70,10 @@ Kepler solvers must converge for e up to 0.999 and hyperbolic e up to 50.
 
 ## js/core/bodies.js
 
+The body table and site layout are data in `js/core/systemdata.js`. Positions, gravity and rails propagation go
+through providers (`ephemeris.js`, `gravity.js`, `trajectory_provider.js`); their contracts are in
+[ENGINE_SEAMS.md](ENGINE_SEAMS.md).
+
 ```js
 export class Body {
   // id, name, type ('star'|'planet'|'moon'), parent (Body|null), children [], radius, gm, surfaceG,
@@ -77,7 +81,8 @@ export class Body {
   // {height, scale, rho0, color:[r,g,b]}), ocean (bool), gas (bool), color (hex), seed, sciMult,
   // spaceBorder (altitude separating "low space" from "high space")
   posAt(t, out?) / velAt(t, out?)          // relative to parent (zero vector for the star)
-  globalPosAt(t, out?) / globalVelAt(t, out?)   // relative to the star
+  globalPosAt(t, out?) / globalVelAt(t, out?)   // in the system's inertial frame (the star at the origin today; take differences)
+  // the four above delegate to body.ephemeris (docs/ENGINE_SEAMS.md); body.system is the system the body belongs to
   rotationAngle(t)                         // rad
   angVel()                                 // Vector3 (0, 2π/rotPeriod, 0)
   density(alt)                             // kg/m³, 0 at/above atmo.height or if no atmosphere
@@ -87,7 +92,8 @@ export class Body {
   biomeAt(dirBodyFixed)                    // {id, name, water:bool}; deterministic from seed noise
   surfaceColorAt(dirBodyFixed)             // [r,g,b] 0..1 — used by render for textures AND terrain patch
 }
-export const SYSTEM   // { bodies: Body[], byId: {id: Body}, star: Body, home: Body, launchSite: {lat:0, lon:0, dir: Vector3 bodyFixed, name:'Starwright Flight Center'} }
+export function buildSystem(data = STOCK_SYSTEM, { ephemeris, gravity })   // data: js/core/systemdata.js; sites: js/core/sites.js
+export const SYSTEM   // buildSystem(): { bodies: Body[], byId: {id: Body}, star: Body, home: Body, launchSite: {lat:0, lon:0, dir: Vector3 bodyFixed, name:'Starwright Flight Center'}, sites, ephemeris, gravity }
 ```
 `soi = a·(gm/gmParent)^0.4`. Tidal bodies rotate once per orbit. `biomeAt(launchSite.dir)` must be land.
 `surfaceColorAt` palettes: Verda blue oceans / green-tan land / white caps; Pell grey cratered; Ost icy
