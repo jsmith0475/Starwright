@@ -426,9 +426,9 @@ Starwright does not fake its orbits, and it shows its work.
   with a 20 ms leapfrog step.
 - **Checked against independent physics.** A separate reference implementation with its own
   high-order integrator and its own Kepler solver, sharing none of the game's maths, flies the
-  same cases and compares: **2,118 checks, 0 failures** in the last full run, across orbits,
+  same cases and compares: **2,183 checks, 0 failures** in the last full run, across orbits,
   burns, landings, structure, breakup, boosters, the air, entry, parachutes, heating and
-  wings. Read the method, the numbers and the bugs it found in
+  wings, and the new n-body core. Read the method, the numbers and the bugs it found in
   [docs/PHYSICS_VERIFICATION.md](docs/PHYSICS_VERIFICATION.md), or run it yourself with
   `npm run verify`.
 - **Structures from first principles.** The vessel flies as one rigid body, and each step the
@@ -659,8 +659,8 @@ media/               trailer, clips and screenshots for this page
 The unit tests need Node 20 or newer and nothing else:
 
 ```sh
-npm test            # 596 tests, including scripted flights flown by the autopilot
-npm run verify      # the independent physics verification, 2,118 checks, 10 to 15 minutes
+npm test            # 614 tests, including scripted flights flown by the autopilot
+npm run verify      # the independent physics verification, 2,183 checks, 10 to 15 minutes
 ```
 
 The browser suites in `tests/e2e/` drive the real game in Chromium and need
