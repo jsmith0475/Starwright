@@ -9,7 +9,7 @@ import { Vector3, Quaternion } from '../lib/three.module.min.js';
 import { Vessel, TUNING } from './vessel.js';
 import { STRUCT } from './structure.js';
 import { SYSTEM } from './bodies.js';
-import { G0, PARTS } from './parts.js';
+import { G0, PARTS, PROP_MIX } from './parts.js';
 
 /** Reference conditions of the cases. */
 export const LOADCASE = {
@@ -55,15 +55,20 @@ function burnDown(v) {
     const p = e.part, en = p.def.engine;
     if (!p.ignited || p.flameout) continue;
     const mdot = en.thrust * 1000 / (en.ispVac * G0);
-    if (en.type === 'solid') { if (p.res.solid > 0) draw.set(p, { k: 'solid', rate: mdot }); continue; }
-    const live = e.tanks.filter(t => t.res[e.prop] > 0);
-    for (const t of live) { const d = draw.get(t) || { k: e.prop, rate: 0 }; d.rate += mdot / live.length; draw.set(t, d); }
+    if (en.type === 'solid') { if (p.res.solid > 0) draw.set(p.id + ':solid', { t: p, k: 'solid', rate: mdot }); continue; }
+    // a methane-oxygen engine burns two liquids in a fixed proportion; there is no resource called "methalox" in a
+    // tank, and reading one skipped the burn-out case for every such engine (Shearwater read 60% where it is 93%)
+    const mix = PROP_MIX[e.prop] || { [e.prop]: 1 };
+    for (const k in mix) {
+      const live = e.tanks.filter(t => t.res[k] > 0);
+      for (const t of live) { const key = t.id + ':' + k; const d = draw.get(key) || { t, k, rate: 0 }; d.rate += mdot * mix[k] / live.length; draw.set(key, d); }
+    }
   }
   let T = Infinity;
-  for (const [t, d] of draw) T = Math.min(T, t.res[d.k] / d.rate);
+  for (const d of draw.values()) T = Math.min(T, d.t.res[d.k] / d.rate);
   if (!Number.isFinite(T) || !(T > 0)) return 0;
   T *= 1 - LOADCASE.BURNOUT_LEFT;
-  for (const [t, d] of draw) t.res[d.k] = Math.max(0, t.res[d.k] - d.rate * T);
+  for (const d of draw.values()) d.t.res[d.k] = Math.max(0, d.t.res[d.k] - d.rate * T);
   v._updateMass(false);
   return T;
 }

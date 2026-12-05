@@ -771,7 +771,7 @@ const defs = [
 
   // ---------- The Shearwater stack (docs/SHEARWATER.md): a two-stage methane and oxygen rocket, 5.6 m across ----------
   { id: 'eng_peregrine33', name: 'Peregrine Cluster 33', cat: 'engines', tech: 'very_heavy', cost: 98000, mass: 17.0, size: 'XXL',
-    joint: 2, shape: 'engine', variant: 'cluster33', h: 3.2, r: 2.8125, attach: STACK,
+    joint: 2.6, shape: 'engine', variant: 'cluster33', h: 3.2, r: 2.8125, attach: STACK,
     engine: { type: 'liquid', prop: 'methalox', thrust: 0, ispVac: 0, ispAtm: 0, gimbal: 0,   // filled from the rings below
       rings: [{ n: 3, thrust: 340, ispVac: 350, ispAtm: 330, gimbal: 8, radius: 0.36 }, { n: 10, thrust: 340, ispVac: 350, ispAtm: 330, gimbal: 8, radius: 1.22 },
         { n: 20, thrust: 340, ispVac: 350, ispAtm: 330, gimbal: 0, radius: 2.38 }],
@@ -786,7 +786,7 @@ const defs = [
     tolerance: 8, maxTemp: 1900,
     desc: 'Three steering sea-level Peregrines in the centre and three wide-belled vacuum Peregrines around them. Burn all six, or either three.' },
   { id: 'tank_xxl_long', name: 'Stalwart Tank XXL-200', cat: 'tanks', tech: 'very_heavy', cost: 21000, mass: 25.0, size: 'XXL',
-    joint: 2, shape: 'tank', variant: 'steel', h: 18.75, r: 2.8125, attach: STACK, res: { lox: 156520, ch4: 43480 }, tolerance: 7, maxTemp: 1500,
+    joint: 2.6, shape: 'tank', variant: 'steel', h: 18.75, r: 2.8125, attach: STACK, res: { lox: 156520, ch4: 43480 }, tolerance: 7, maxTemp: 1500,
     desc: 'A stainless tank for two liquids: 157 tonnes of liquid oxygen above 43 tonnes of liquid methane, in the 3.6 to 1 the Peregrine burns.' },
   { id: 'tank_xxl_ship', name: 'Shearwater Tank XXL-160', cat: 'tanks', tech: 'very_heavy', cost: 19000, mass: 16.2, size: 'XXL',
     joint: 2, tiles: true, shape: 'tank', variant: 'steel', h: 15, r: 2.8125, attach: STACK, res: { lox: 125220, ch4: 34780 }, tolerance: 7, maxTemp: 1700,

@@ -214,3 +214,15 @@ test('an engine mounted pointing up is reported as pointing the wrong way, not a
   const all = w.warnings.join(' | ');
   assert.ok(/wrong way/.test(all) && !/no propellant/.test(all), all);
 });
+
+// ---- fourth round: the three that waited for a decision ----
+import { analyzeCraft } from '../../js/core/loadcases.js';
+import { STRUCT } from '../../js/core/structure.js';
+
+test('the structure readout counts burn-out for methane and oxygen engines, and Shearwater stands it', () => {
+  const c = stockCrafts().find(x => x.name === 'Shearwater');
+  const r = analyzeCraft(c);
+  assert.ok(r.cases.some(n => /stage 1 burn-out/.test(n)), 'burn-out is among the load cases: ' + r.cases.join(', '));
+  assert.ok(r.worst.util < STRUCT.WARN, `worst joint ${(r.worst.util * 100).toFixed(0)} % (${r.worst.case}) is under the warning line`);
+  assert.ok(r.worst.util > 0.6, 'and it is the burn-out load that sets it (60 % was the figure without it)');
+});
