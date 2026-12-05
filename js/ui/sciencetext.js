@@ -34,7 +34,7 @@ export function scienceContext(SYSTEM, G0 = 9.80665) {
     if (s < 120) return `${s.toFixed(0)} s`;
     if (s < 7200) return `${(s / 60).toFixed(1)} min`;
     if (s < 172800) return `${(s / 3600).toFixed(1)} h`;
-    return `${(s / 86400).toFixed(1)} days`;
+    return `${(s / (home.rotPeriod || 86400)).toFixed(1)} days`;      // the game's day, as on the clock and the map
   };
   const vcirc = (b, alt) => Math.sqrt(b.gm / (b.radius + alt));
   const vesc = (b, alt) => Math.sqrt(2 * b.gm / (b.radius + alt));

@@ -1795,6 +1795,19 @@ export class Vessel {
     this._rebuild();
     this._updateMass(true);
     this._repin(com0, false);
+    // A ship that was docked and is set free by breakage (its port or the part behind it destroyed) and not by
+    // undocking: give it back its own name and its own frame, as undockPort does. Docked nose to nose its parts are
+    // stored end for end, and without this its "prograde" pointed the real nose backwards and a burn slowed it down.
+    if (hasCmd) {
+      let was = null;
+      for (const p of d.parts.values()) {
+        if (p.dockedTo === null || p.dockedTo === undefined || d.parts.has(p.dockedTo)) continue;
+        if (p.dockName) was = p;
+        p.dockedTo = null; p.dockReady = false;
+      }
+      if (was) { d.name = was.dockName; if (was.dockType) d.type = was.dockType; }
+      d._normalizeFrame();
+    }
     return d;
   }
   /**

@@ -127,3 +127,57 @@ test('planted flags are saved with the program', () => {
   assert.equal(back.flags.length, 1);
   assert.equal(back.flags[0].name, 'Tranquil Spot');
 });
+
+// ---- second round: the medium findings ----
+import { Orbit } from '../../js/core/orbit.js';
+import { stockCrafts } from '../../js/core/craft.js';
+import * as ASM from '../../js/ui/builder/asm.js';
+
+test('one engine put on the flank of a side tank is mirrored onto every side tank at the same angle', () => {
+  // with three or more side tanks the copies used to sit at other angles round their own tanks (thrust off centre)
+  for (const n of [2, 3, 4, 6]) {
+    const c = new Craft('s'); const [pod] = c.setRoot('probe_wisp'); const [t] = c.attachStack('tank_m800', pod.id, 'bottom');
+    c.attachStack('eng_goshawk', t.id, 'bottom');
+    const clamps = c.attachRadial('dec_radial', t.id, t.pos.y, 0, n);
+    const boosters = c.attachOuter('tank_m400', clamps[0].id);
+    const asm = ASM.newAssembly('eng_hornet'); const b0 = boosters[0];
+    const spec = ASM.surfaceSpec(c, asm, b0.id, b0.pos.y, b0.rot + Math.PI / 2);
+    const made = ASM.attach(c, asm, ASM.symmetryCopies(c, spec, { mode: 'radial', n: 1 }));
+    assert.equal(made.length, n, `${n} side tanks: one engine each`);
+    for (const f of made) {
+      const b = c.getPart(f.parent); let a = (f.rot - b.rot) * 180 / Math.PI; a = ((a % 360) + 540) % 360 - 180;
+      near(Math.abs(a), 90, 0.01, `${n} side tanks: engine angle round its own tank`);
+    }
+    const com = c.centerOfMass(1), cot = c.centerOfThrust('all');
+    if (n < 3) continue;   // a pair is mirrored left to right, as wings are: both engines on the same flank by design
+    near(cot.x, com.x, 0.02, `${n} side tanks: thrust through the centre (x)`); near(cot.z, com.z, 0.02, `${n} side tanks: thrust through the centre (z)`);
+  }
+});
+
+test('"capture into orbit" offers no plan once the vessel is past periapsis on its way out', () => {
+  const pell = SYSTEM.byId.pell;
+  for (const e of [1.4, 0.9]) {
+    const w = new World(); const rp = pell.radius + 30e3;
+    const o0 = Orbit.fromElements({ a: e > 1 ? -rp / (e - 1) : rp / (1 - e), e, i: 0, lan: 0, argp: 0, M0: 0 }, pell.gm, w.ut - 1200);
+    const s = o0.stateAt(w.ut);
+    const v = w.spawn(stockCrafts().find(c => c.name === 'Pell Runner'), { body: pell, pos: s.r, vel: s.v });
+    w.active = v; for (let i = 0; i < 3; i++) w.step(1 / 30);
+    assert.ok(v.pos.dot(v.vel) > 0, 'outbound');
+    assert.equal(AP.planCircularize(w, v, 'apoapsis'), null, `e ${e}: no capture point left`);
+  }
+});
+
+test('a rescue contract never names a Pip already on the roster or in another rescue', () => {
+  const career = Career.newGame('career', { seed: 7 });
+  for (const m of ['first_launch', 'alt_10km', 'reach_space', 'orbit_verda', 'crew_return']) career.completeMilestone(m);
+  const b = career.contracts; const seen = new Set(career.roster.map(p => p.name)); let found = 0;
+  for (let i = 0; i < 3000 && found < 12; i++) {
+    const r = b.offered.find(c => c.type === 'rescue' && !c._checked);
+    if (!r) { b.decline(b.offered[0].id); continue; }
+    r._checked = true; found++;
+    assert.ok(!seen.has(r.spawn.name), `castaway ${r.spawn.name} is already a Pip of the program`);
+    if (found % 2) { seen.add(r.spawn.name); career.roster.push({ ...career.roster[0], name: r.spawn.name }); }   // rescued: now on the roster
+    b.decline(r.id);
+  }
+  assert.ok(found >= 6, `enough rescue offers seen (${found})`);
+});

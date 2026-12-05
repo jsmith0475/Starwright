@@ -341,6 +341,9 @@ export function planCircularize(world, vessel = world.active, at = 'apoapsis') {
   // an ellipse whose high point lies outside the sphere of influence never gets there: the vessel leaves first
   // (a slow arrival at a small moon comes in on one, e 0.93 to 0.98), so it is captured at the periapsis like a flyby
   const atPe = at === 'periapsis' || leavesSoi(orbit, vessel.body);
+  // On a path that leaves the sphere of influence the periapsis is met once. Past it (climbing away) there is no
+  // capture point left: the node used to land in the past, or a whole period ahead, after the vessel had gone.
+  if (atPe && leavesSoi(orbit, vessel.body) && vessel.pos.dot(vessel.vel) > 0) return null;
   const t = ut + (atPe ? orbit.timeToPeriapsis(ut) : orbit.timeToApoapsis(ut));
   const r = atPe ? orbit.periapsis : orbit.apoapsis;
   const speed = Math.sqrt(Math.max(0, gm * (2 / r - 1 / orbit.a)));

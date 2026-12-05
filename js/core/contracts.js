@@ -380,7 +380,11 @@ const TEMPLATES = [
       const bodyId = R.chance(0.65) ? HOME : R.pick(bodies);
       const d = DEST[bodyId], name = bodyName(bodyId);
       const alt = round(R.range(d.low[0] * 1.1, d.low[1]), 1000);
-      const pip = R.pick(RESCUE_NAMES);
+      // never a name already on the roster or in another rescue: recovering the first Pip of that name completed the
+      // second contract with nobody rescued, and left a second Pip of the same name in orbit
+      const free = RESCUE_NAMES.filter(n => !(cap.names && cap.names.has(n)));
+      let pip = R.pick(free.length ? free : RESCUE_NAMES);
+      if (!free.length) { let k = 2; while (cap.names && cap.names.has(pip + ' ' + 'I'.repeat(k))) k++; pip = pip + ' ' + 'I'.repeat(k); }
       return { key: 'rescue:' + bodyId, bodyId, title: R.pick([`Fetch ${pip}`, 'Somebody Is Still Up There', 'One Seat Short']), agency: 'Verda Search and Recovery',
         text: `${pip} went up in a borrowed pod that had an engine on the way there and does not have one now. The pod is circling ${name} at about ${km(alt)}. Meet it, bring ${pip} across to your vessel (a spacewalk will do it) and land them on Verda.`,
         spawn: { kind: 'stranded', bodyId, alt, name: pip },
@@ -613,6 +617,8 @@ export class ContractBoard {
   // ---- generation ----
   _generate(avoid = new Set()) {
     const career = this.career, cap = capability(career), R = this._R();
+    cap.names = new Set((career.roster || []).map(p => p.name));
+    for (const c of [...this.offered, ...this.active]) for (const o of c.objectives || []) if (o.kind === 'rescue' && o.name) cap.names.add(o.name);
     const taken = new Set([...this.offered, ...this.active].map(c => c.key));
     // No two contracts on the board or in the book share a title: a second "A Better View" reads as a mistake.
     const titles = new Set([...this.offered, ...this.active].map(c => c.title));

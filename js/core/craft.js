@@ -528,7 +528,7 @@ export class Craft {
       const base = specs.slice();
       for (const m of group) {
         if (m === t) continue;
-        const xf = memberTransform(t, m);
+        const xf = memberTransform(t, m, group.length <= 2);
         for (const s of base) {
           const src = this.getPart(s.parentId);
           const img = xf({ x: src.pos.x, y: src.pos.y, z: src.pos.z, yaw: src.rot, mirror: false });
@@ -999,8 +999,10 @@ const xfRot = (cx, cz, ang, dy = 0) => s => { const v = yawXZ(s.x - cx, s.z - cz
 const xfMove = (dx, dy, dz) => s => ({ ...s, x: s.x + dx, y: s.y + dy, z: s.z + dz });
 const xfMirror = (px = 0) => s => ({ ...s, x: 2 * px - s.x, yaw: wrapPi(Math.PI - s.yaw), mirror: !s.mirror });
 /** The transform that carries symmetry-group member `a` onto member `b`. */
-function memberTransform(a, b) {
-  if (isMirrorPair(a, b)) return xfMirror(0);
+function memberTransform(a, b, pair = true) {
+  // Only a group of two can be a left/right pair. In a ring of 4 or 6 the member opposite the one clicked also looks
+  // like its mirror image, and mirroring that one copy put the new part on the wrong flank (thrust 0.28 m off axis).
+  if (pair && isMirrorPair(a, b)) return xfMirror(0);
   const d = wrapPi(b.rot - a.rot);
   if (Math.abs(d) < 1e-6) return xfMove(b.pos.x - a.pos.x, b.pos.y - a.pos.y, b.pos.z - a.pos.z);
   // solve c + R(d)(a − c) = b for the axis c:  (I − R) c = b − R a

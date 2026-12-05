@@ -206,7 +206,9 @@ export function createTrackingScreen(app, options = {}) {
       toast('Warp stopped · ' + alarm.what, 'warn', 6000);
       if (app.audio && app.audio.play) { try { app.audio.play('click'); } catch { /* optional */ } }
     }
-    if (world.ut - before > 30) dirty = true;
+    // any warped time is worth keeping: at 60 frames a second a frame passes 30 s only at 10,000x, so nine days
+    // warped at 1000x were thrown away on leaving or pressing Fly
+    if (world.ut - before > 30 || (world.warpIndex > 0 && world.ut > before)) dirty = true;
   }
 
   function onWorldEvent(type, p) {

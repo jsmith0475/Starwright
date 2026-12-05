@@ -201,6 +201,10 @@ export class World {
     // climbing) cannot be put on rails: fast warp waits for it, or the player lets it go (World.release)
     const held = this.trackedInFlight();
     if (held) { this._limitReason = `${held.name} in flight`; return PHYSICS_WARP_MAX; }
+    // the same for a ship or a Pip close by that is still coming down (a capsule under its parachute a kilometre from
+    // the landed vessel): on rails it has no air and no ground contact, and it was removed as "crashed" with its crew
+    const close = this.nearInFlight();
+    if (close) { this._limitReason = `${close.name} in flight`; return PHYSICS_WARP_MAX; }
     if (a.landed) return top;
     if (a.grounded) {
       // rolling or sliding on the ground: physics warp only; once it has all but stopped it is parked and may warp
@@ -744,6 +748,16 @@ export class World {
   /** The vessels (not the active one) being flown under full physics far away, in the order they were taken on. */
   get tracked() { return this._tracked.filter(v => !v.dead && this.vessels.includes(v)); }
   /** A tracked vessel that is still in flight (it holds fast warp off), or null. */
+  /** A ship or Pip near the active vessel that is off the ground and too low to go on rails, or null. */
+  nearInFlight() {
+    const a = this.active;
+    for (const v of this._loaded || this.vessels) {
+      if (v === a || v.dead || v.landed || v.type === 'debris' || v.type === 'flag' || !v.body) continue;
+      if (!this._near(v, a)) continue;
+      if (v.pos.length() - v.body.radius < railMinAltitude(v.body)) return v;
+    }
+    return null;
+  }
   trackedInFlight() {
     const a = this.active;
     for (const v of this._tracked) {

@@ -87,6 +87,7 @@ export function createFlightScreen(app) {
   let career = null;
   let unsub = null, offs = [];
   let paused = false, mapOpen = false, entered = false, leaving = false;
+  let uncontrolled = 0;                       // seconds the vessel under a guidance program has been uncontrollable
   let sinceSave = 0;                          // real seconds since the flight was last written to the save (persist)
   let speedMode = 'surface', aboveLine = null, lastVesselId = null;
   let launchSnap = null, resumeSnap = null, quick = null, assist = null, assistKind = '';
@@ -549,6 +550,9 @@ export function createFlightScreen(app) {
     if (from && from !== v && !from.dead && fromAssist && !fromAssist.done && PARKABLE.has(fromKind) && (fromAssist.vessel || from) === from) {
       parked.set(from.id, { ctl: fromAssist, kind: fromKind });
       from.program = fromKind;
+    } else if (from && from !== v && !from.dead && fromAssist && !fromAssist.done) {
+      // a program that stops when its vessel is left must not leave the engine at the throttle it last set
+      from.ctrl.throttle = 0; releaseControls(from);
     }
     controlled = v; assist = null; assistKind = ''; lostInfo = null;
     const back = parked.get(v.id);
@@ -1061,8 +1065,9 @@ export function createFlightScreen(app) {
         if (rocket && v.verticalSpeed > -5) add('ascent', 'Ascent to orbit', 'takes over the climb to a ' + Math.round((atmoH + 10000) / 1000) + ' km orbit');
       }
       if (orbiting) {
-        if (hyper) add('circ', 'Plan: capture into orbit', 'a braking burn at the periapsis (' + fmt.dist(v.periapsis) + ' up)', v.periapsis > atmoH, 'The periapsis is in the ' + (atmoH ? 'air' : 'ground'), true);
-        if (hyper && tgt && !tgt.parts && tgt.radius && tgt.parent === body) add('capmoon', 'Plan: capture, reaching out to ' + tgt.name, 'a smaller braking burn into a long orbit that touches the path of ' + tgt.name + '; match planes at its top for little fuel', v.periapsis > atmoH, 'The periapsis is in the ' + (atmoH ? 'air' : 'ground'), true);
+        const outbound = hyper && v.pos.dot(v.vel) > 0;        // past the closest point: nothing left to capture at
+        if (hyper) add('circ', 'Plan: capture into orbit', 'a braking burn at the periapsis (' + fmt.dist(v.periapsis) + ' up)', v.periapsis > atmoH && !outbound, outbound ? 'The closest point is already behind you. Burn retrograde by hand.' : 'The periapsis is in the ' + (atmoH ? 'air' : 'ground'), true);
+        if (hyper && !outbound && tgt && !tgt.parts && tgt.radius && tgt.parent === body) add('capmoon', 'Plan: capture, reaching out to ' + tgt.name, 'a smaller braking burn into a long orbit that touches the path of ' + tgt.name + '; match planes at its top for little fuel', v.periapsis > atmoH, 'The periapsis is in the ' + (atmoH ? 'air' : 'ground'), true);
         if (hyper) { /* nothing more until captured */ }
         else if (v.apoapsis > Math.max(atmoH, 0)) {
           add('circ', 'Plan: circularise at the high point', 'a burn at the apoapsis (' + fmt.dist(v.apoapsis) + ')', true, '', true);
@@ -1152,7 +1157,7 @@ export function createFlightScreen(app) {
       if (!quick) { toast('No quicksave yet (F5 or Shift+K)', 'info'); return false; }
       if (!skipConfirm) {
         paused = true; app.input.releaseAll();
-        const ok = await app.confirm('Load the quicksave?', 'Everything since ' + fmt.date(quick.ut) + ' will be undone.', { okLabel: 'Load quicksave' });
+        const ok = await app.confirm('Load the quicksave?', 'Everything since ' + fmt.date(quick.ut) + ' will be undone, including research, upgrades and contracts since then. Saved designs are kept.', { okLabel: 'Load quicksave' });
         paused = false;
         if (!ok || !entered) return false;
       }
@@ -1396,6 +1401,9 @@ export function createFlightScreen(app) {
     if (!json || !app.Career) return;
     const c = app.Career.fromJSON(JSON.parse(json));
     c.settings = app.settings;
+    // saved designs are the player's work in the hangar, not part of a flight: loading an earlier moment of the
+    // program keeps every design saved since (it used to throw them away without a word)
+    if (career && career.crafts && c.crafts) c.crafts = { ...c.crafts, ...career.crafts };
     app.career = c; career = c;
   }
 
@@ -2001,6 +2009,14 @@ export function createFlightScreen(app) {
     let v = active();
     perf.begin('sim');
     if (!paused) {
+      // A craft that can no longer be controlled (flat battery, no pilot) does not answer the player's throttle or
+      // staging; a program must not keep firing its engine either. "Land here" on a probe that ran flat threw it off
+      // the moon it was landing on.
+      if (assist && !assist.done) {
+        const av = assist.vessel || v;
+        if (av && !av.dead && av.controllable === false && !av.onRails) uncontrolled += dt; else uncontrolled = 0;
+        if (uncontrolled > 1.5) { uncontrolled = 0; av.ctrl.throttle = 0; dropAssist(assistName() + ' stopped: the craft has lost control (no power, or nobody at the controls).'); }
+      } else uncontrolled = 0;
       if (assist) {
         try { assist.update(dt); } catch (err) { console.warn('[flight] assist stopped:', err && err.message); assist.done = true; assist.failed = true; }
         callouts(assist, assistKind, v);
