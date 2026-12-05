@@ -1,0 +1,8 @@
+/* Screen kit: gallery page frame (kit/index.html). Only --k-* custom properties; no literal colours. */
+html, body { margin: 0; height: 100%; }
+.k-gallery { height: 100vh; display: flex; flex-direction: column; }
+.k-gallery-bar { display: flex; align-items: center; flex-wrap: wrap; gap: calc(var(--k-pad) * 0.5); padding: calc(var(--k-pad) * 0.75) var(--k-pad);
+  border-bottom: var(--k-thin) solid var(--k-line); background: var(--k-surface); }
+.k-gallery-note { margin-right: var(--k-pad); }
+.k-gallery-stage { flex: 1; min-height: 0; overflow: auto; }
+.k-gallery-stage > section.k-panel { margin: var(--k-pad); height: calc(100% - var(--k-pad) * 2); }

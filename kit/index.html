@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Screen kit</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="css/kit.css">
+<link rel="stylesheet" href="css/map.css">
+<link rel="stylesheet" href="css/cards.css">
+<link rel="stylesheet" href="css/console.css">
+<link rel="stylesheet" href="css/gallery.css">
+</head>
+<body>
+<div id="kit"></div>
+<script type="module">
+  import { startGallery } from './js/gallery.js';
+  startGallery(document.getElementById('kit'));
+</script>
+</body>
+</html>

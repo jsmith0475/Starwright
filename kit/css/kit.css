@@ -1,0 +1,69 @@
+/* Screen kit: shared frame, type and control styles. Every colour, face, weight, line, radius and duration comes
+   from a --k-* custom property set by applyTheme() (js/theme.js); this file holds no literal colour.
+   Frame variants follow the theme root's data attributes: data-corner (square|round|cut|bracket),
+   data-panel-border (full|top|left|none), data-density.
+
+   .k-root            theme root: ground colour, body face and size
+   .k-panel           framed region. .k-panel-head (title row), .k-panel-body
+   .k-label           caption (case and tracking from the theme). .k-value numeric readout (mono, tabular)
+   .k-btn             button. .primary filled with the accent. [aria-pressed="true"] when toggled on
+   .k-chip            small tag; data-tone="ok|warn|alert|info"
+   .k-list / .k-row   selectable rows; the chosen one has aria-selected="true"
+   .k-kbd             key cap
+   :focus-visible     one focus ring for everything, in --k-focus */
+
+.k-root {
+  background: var(--k-bg); color: var(--k-text);
+  font-family: var(--k-font-body); font-size: var(--k-size); font-weight: var(--k-weight-body);
+  line-height: 1.4; -webkit-font-smoothing: antialiased;
+}
+.k-root *, .k-root *::before, .k-root *::after { box-sizing: border-box; }
+.k-root h1, .k-root h2, .k-root h3 { font-family: var(--k-font-display); font-weight: var(--k-weight-display); margin: 0; }
+.k-root h1 { font-size: calc(var(--k-size) * var(--k-scale) * var(--k-scale) * var(--k-scale)); }
+.k-root h2 { font-size: calc(var(--k-size) * var(--k-scale) * var(--k-scale)); }
+.k-root h3 { font-size: calc(var(--k-size) * var(--k-scale)); }
+
+.k-panel { position: relative; background: var(--k-surface); border-radius: var(--k-radius); display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+[data-panel-border="full"] .k-panel { border: var(--k-thin) solid var(--k-line); }
+[data-panel-border="top"] .k-panel { border-top: var(--k-bold) solid var(--k-line); }
+[data-panel-border="left"] .k-panel { border-left: var(--k-bold) solid var(--k-line); }
+[data-corner="cut"] .k-panel { border-radius: 0; clip-path: polygon(12px 0, 100% 0, 100% calc(100% - 12px), calc(100% - 12px) 100%, 0 100%, 0 12px); }
+[data-corner="bracket"] .k-panel::before, [data-corner="bracket"] .k-panel::after {
+  content: ''; position: absolute; width: 10px; height: 10px; pointer-events: none; border: var(--k-thin) solid var(--k-line);
+}
+[data-corner="bracket"] .k-panel::before { top: 0; left: 0; border-right: 0; border-bottom: 0; }
+[data-corner="bracket"] .k-panel::after { bottom: 0; right: 0; border-left: 0; border-top: 0; }
+.k-panel-head { display: flex; align-items: center; gap: var(--k-pad); padding: calc(var(--k-pad) * 0.75) var(--k-pad);
+  border-bottom: var(--k-hair) solid var(--k-line-faint); }
+.k-panel-head h2, .k-panel-head h3 { font-size: calc(var(--k-size) * var(--k-scale)); }
+.k-panel-body { padding: var(--k-pad); overflow: auto; min-height: 0; flex: 1; }
+
+.k-label { color: var(--k-text-dim); font-size: calc(var(--k-size) * 0.86); text-transform: var(--k-label-transform);
+  font-variant-caps: var(--k-label-variant); letter-spacing: var(--k-label-tracking); }
+.k-value { font-family: var(--k-font-mono); font-variant-numeric: tabular-nums; }
+.k-dim { color: var(--k-text-dim); }
+.k-accent { color: var(--k-accent); }
+
+.k-btn { font: inherit; color: var(--k-text); background: var(--k-surface-raised); border: var(--k-thin) solid var(--k-line);
+  border-radius: var(--k-radius); padding: calc(var(--k-pad) * 0.5) var(--k-pad); cursor: pointer;
+  transition: background var(--k-fast) var(--k-easing), color var(--k-fast) var(--k-easing); }
+.k-btn:hover { border-color: var(--k-text-dim); }
+.k-btn.primary, .k-btn[aria-pressed="true"] { background: var(--k-accent); color: var(--k-on-accent); border-color: var(--k-accent); }
+.k-btn:disabled { opacity: 0.5; cursor: default; }
+
+.k-chip { display: inline-block; padding: 0 calc(var(--k-pad) * 0.5); border: var(--k-hair) solid currentColor; border-radius: var(--k-radius);
+  font-size: calc(var(--k-size) * 0.86); }
+.k-chip[data-tone="ok"] { color: var(--k-ok); } .k-chip[data-tone="warn"] { color: var(--k-warn); }
+.k-chip[data-tone="alert"] { color: var(--k-alert); } .k-chip[data-tone="info"] { color: var(--k-info); }
+
+.k-list { list-style: none; margin: 0; padding: 0; }
+.k-row { padding: calc(var(--k-pad) * 0.5) var(--k-pad); border-bottom: var(--k-hair) solid var(--k-line-faint); cursor: pointer; }
+.k-row:hover { background: var(--k-surface-raised); }
+.k-row[aria-selected="true"] { background: var(--k-surface-raised); box-shadow: inset var(--k-bold) 0 0 var(--k-accent); }
+
+.k-kbd { font-family: var(--k-font-mono); font-size: calc(var(--k-size) * 0.86); padding: 0 4px; border: var(--k-hair) solid var(--k-line);
+  border-radius: var(--k-radius); color: var(--k-text); background: var(--k-surface-raised); }
+
+.k-root :focus-visible { outline: var(--k-bold) solid var(--k-focus); outline-offset: 2px; }
+.k-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+@media (prefers-reduced-motion: reduce) { .k-root * { transition: none !important; animation: none !important; } }

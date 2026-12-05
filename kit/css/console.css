@@ -1,0 +1,31 @@
+/* Screen kit: operations console layout (kit/js/console.js). Only --k-* custom properties; no literal colours.
+   .k-console        the screen: header row over a grid of four regions
+   .k-console-grid   departures | map | details, with the log under the map and details */
+.k-console { position: relative; display: flex; flex-direction: column; height: 100%; gap: var(--k-pad); padding: var(--k-pad); }
+.k-console-head { display: flex; align-items: center; gap: var(--k-pad); }
+.k-console-head h1 { font-size: calc(var(--k-size) * var(--k-scale) * var(--k-scale)); }
+.k-console-spacer { flex: 1; }
+.k-console-clock { font-size: calc(var(--k-size) * var(--k-scale)); min-width: 9.5em; }
+.k-console-grid { flex: 1; min-height: 0; display: grid; gap: var(--k-pad);
+  grid-template-columns: minmax(300px, 1.1fr) minmax(320px, 1.6fr) minmax(220px, 0.8fr);
+  grid-template-rows: minmax(0, 2fr) minmax(0, 1fr);
+  grid-template-areas: "sched map detail" "sched log log"; }
+.k-console-schedule { grid-area: sched; }
+.k-console-map { grid-area: map; }
+.k-console-detail { grid-area: detail; }
+.k-console-logpanel { grid-area: log; }
+.k-dep-body { padding: 0; }
+.k-dep-row { display: grid; grid-template-columns: 4.5em 1fr 7.5em 3.5em 6.5em; gap: calc(var(--k-pad) * 0.5); align-items: center; }
+.k-dep-cols { padding: calc(var(--k-pad) * 0.5) var(--k-pad); border-bottom: var(--k-hair) solid var(--k-line-faint); }
+.k-dep-row[data-status="done"], .k-dep-row[data-status="scrubbed"] { color: var(--k-text-dim); }
+.k-console-fields { display: grid; grid-template-columns: max-content 1fr; gap: calc(var(--k-pad) * 0.5) var(--k-pad); margin: 0; }
+.k-console-fields dd { margin: 0; }
+.k-console-log { display: flex; flex-direction: column; }
+.k-console-logrow { display: grid; grid-template-columns: 4em 4em auto; gap: var(--k-pad); align-items: center;
+  padding: calc(var(--k-pad) * 0.25) 0; border-bottom: var(--k-hair) solid var(--k-line-faint); }
+.k-console-help { position: absolute; top: calc(var(--k-pad) * 5); right: var(--k-pad); width: 300px; z-index: 5;
+  background: var(--k-surface-raised); border: var(--k-thin) solid var(--k-line); }
+.k-console-help[hidden] { display: none; }
+.k-console-keys { display: grid; grid-template-columns: max-content 1fr; gap: calc(var(--k-pad) * 0.5) var(--k-pad); margin: 0; }
+.k-console-keys dd { margin: 0; }
+.k-console .k-map-screen, .k-console .k-console-map .k-map-body { min-height: 0; }

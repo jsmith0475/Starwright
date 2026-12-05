@@ -1,0 +1,120 @@
+/* Screen kit: styles for line primitives (js/hudlines.js), the record viewer (js/filepanel.js) and the person card
+   and roster (js/personcard.js). Only --k-* custom properties; no literal colours.
+
+   .k-rule / .k-scale / .k-readout / .k-gauge / .k-framed   line primitives
+   .k-lines                                                 line gallery screen
+   .k-file, .k-file-screen                                  record viewer and its gallery screen
+   .k-card.k-person, .k-badge, .k-roster                    person card, badge and roster screen */
+
+/* ---- strokes and SVG text ---- */
+.k-root .k-stroke-hair { stroke: var(--k-line); stroke-width: var(--k-hair); }
+.k-root .k-stroke-thin { stroke: var(--k-line); stroke-width: var(--k-thin); }
+.k-root .k-stroke-bold { stroke: var(--k-text-dim); stroke-width: var(--k-bold); }
+.k-root .k-svg-label, .k-root .k-svg-tick { fill: var(--k-text-dim); font-family: var(--k-font-body); font-size: calc(var(--k-size) * 0.8);
+  text-transform: var(--k-label-transform); font-variant-caps: var(--k-label-variant); letter-spacing: var(--k-label-tracking); }
+.k-root .k-svg-tick { font-family: var(--k-font-mono); font-variant-numeric: tabular-nums; font-variant-caps: normal;
+  text-transform: none; letter-spacing: 0; }
+
+.k-rule { display: block; overflow: visible; }
+.k-rule + .k-rule { margin-top: var(--k-pad); }
+
+.k-scale { display: flex; flex-direction: column; gap: calc(var(--k-pad) * 0.5); padding: 0 calc(var(--k-pad) * 0.5); }
+.k-scale-head { display: flex; justify-content: space-between; align-items: baseline; gap: var(--k-pad); }
+.k-scale-svg { display: block; overflow: visible; }
+.k-scale-mark polygon { fill: var(--k-accent); }
+.k-root .k-scale-mark .k-mark-line { stroke: var(--k-accent); }
+
+.k-readout { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.k-readout-value { display: flex; align-items: baseline; gap: 0.35em; }
+.k-readout-value .k-value { font-size: calc(var(--k-size) * var(--k-scale) * var(--k-scale)); color: var(--k-text); line-height: 1.1; }
+.k-readout-unit { color: var(--k-text-dim); font-size: calc(var(--k-size) * 0.86); }
+
+.k-gauge { display: flex; flex-direction: column; gap: calc(var(--k-pad) * 0.5); min-width: 0; }
+.k-gauge-head { display: flex; justify-content: space-between; align-items: baseline; gap: var(--k-pad); }
+.k-gauge-head .k-value { font-size: calc(var(--k-size) * 0.86); }
+.k-gauge-track { height: calc(var(--k-bold) * 4); background: var(--k-surface-raised); border: var(--k-hair) solid var(--k-line-faint);
+  border-radius: var(--k-radius); overflow: hidden; }
+.k-gauge-fill { height: 100%; background: currentColor; border-radius: inherit; transition: width var(--k-slow) var(--k-easing); }
+.k-gauge[data-tone="ok"] .k-gauge-fill { color: var(--k-ok); }
+.k-gauge[data-tone="warn"] .k-gauge-fill { color: var(--k-warn); }
+.k-gauge[data-tone="alert"] .k-gauge-fill { color: var(--k-alert); }
+.k-gauge[data-tone="info"] .k-gauge-fill { color: var(--k-info); }
+
+/* frame(): corner style follows the theme root's data-corner, as .k-panel does in kit.css */
+.k-framed { position: relative; padding: var(--k-pad); }
+[data-corner="square"] .k-framed { border: var(--k-thin) solid var(--k-line); }
+[data-corner="round"] .k-framed { border: var(--k-thin) solid var(--k-line); border-radius: calc(var(--k-radius) * 1.2); }
+[data-corner="cut"] .k-framed { background: var(--k-surface-raised);
+  clip-path: polygon(10px 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%, 0 10px); }
+[data-corner="bracket"] .k-framed::before, [data-corner="bracket"] .k-framed::after {
+  content: ''; position: absolute; width: 10px; height: 10px; pointer-events: none; border: var(--k-thin) solid var(--k-line); }
+[data-corner="bracket"] .k-framed::before { top: 0; left: 0; border-right: 0; border-bottom: 0; }
+[data-corner="bracket"] .k-framed::after { bottom: 0; right: 0; border-left: 0; border-top: 0; }
+
+/* ---- lines gallery ---- */
+.k-lines .k-panel-head { flex-wrap: wrap; }
+.k-lines-spacer, .k-roster-spacer { flex: 1; }
+.k-lines-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: calc(var(--k-pad) * 2.5) calc(var(--k-pad) * 3);
+  padding: calc(var(--k-pad) * 0.5); }
+.k-lines-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: calc(var(--k-pad) * 2) calc(var(--k-pad) * 4); }
+.k-lines-framed { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: calc(var(--k-pad) * 2); }
+
+/* ---- record viewer ---- */
+.k-file { outline-offset: -2px; min-height: 0; }
+.k-file .k-panel-head { justify-content: space-between; }
+.k-file-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.k-file-close { flex: none; }
+.k-file-facts { display: grid; grid-template-columns: max-content minmax(0, 24ch) max-content minmax(0, 1fr); align-items: baseline;
+  gap: calc(var(--k-pad) * 0.5) calc(var(--k-pad) * 1.5); margin: 0; padding: var(--k-pad); border-bottom: var(--k-hair) solid var(--k-line-faint);
+  background: var(--k-surface-raised); }
+.k-file-facts dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+.k-file-body { line-height: 1.6; }
+.k-file-text { max-width: 62ch; }
+.k-file-text p { margin: 0 0 var(--k-pad); }
+.k-file-text p:last-child { margin-bottom: 0; }
+.k-file-foot { display: flex; align-items: center; justify-content: space-between; gap: var(--k-pad); padding: calc(var(--k-pad) * 0.75) var(--k-pad);
+  border-top: var(--k-hair) solid var(--k-line-faint); }
+.k-file-count { color: var(--k-text-dim); }
+
+.k-file-screen { height: 100%; }
+.k-file-split, .k-roster-split { display: grid; grid-template-columns: minmax(220px, 300px) minmax(0, 1fr); gap: var(--k-pad);
+  padding: var(--k-pad); flex: 1; min-height: 0; }
+.k-file-side { min-height: 0; overflow: auto; border: var(--k-hair) solid var(--k-line-faint); border-radius: var(--k-radius); }
+.k-file-list { outline-offset: -2px; }
+.k-file-row-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.k-file-row-meta { display: flex; justify-content: space-between; gap: var(--k-pad); font-size: calc(var(--k-size) * 0.86); }
+.k-file-slot { min-height: 0; display: flex; flex-direction: column; }
+.k-file-slot > .k-file { flex: 1; background: var(--k-bg); }
+[data-panel-border="top"] .k-file-slot > .k-file { border-top-width: var(--k-thin); }
+.k-file-empty { margin: auto; }
+
+/* ---- person card ---- */
+.k-card { background: var(--k-bg); border: var(--k-hair) solid var(--k-line-faint); border-radius: var(--k-radius); padding: calc(var(--k-pad) * 1.5); }
+.k-person-head { display: flex; align-items: center; gap: calc(var(--k-pad) * 1.5); padding-bottom: calc(var(--k-pad) * 1.5);
+  border-bottom: var(--k-hair) solid var(--k-line-faint); margin-bottom: calc(var(--k-pad) * 1.5); }
+.k-person-name { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.k-person-name h3 { font-size: calc(var(--k-size) * var(--k-scale) * var(--k-scale)); overflow-wrap: anywhere; }
+.k-badge { flex: none; display: block; }
+.k-badge-shape { fill: var(--k-accent); }
+.k-root .k-badge-text { fill: var(--k-on-accent); font-family: var(--k-font-display); font-weight: var(--k-weight-display); font-size: 24px; }
+.k-person-facts { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: calc(var(--k-pad) * 0.75) calc(var(--k-pad) * 2);
+  margin: 0; align-items: baseline; }
+.k-person-facts dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+.k-person-facts .k-person-notes { line-height: 1.5; }
+
+/* ---- roster ---- */
+.k-roster { height: 100%; }
+.k-roster .k-panel-head { flex-wrap: wrap; }
+.k-roster-list { min-height: 0; overflow: auto; border: var(--k-hair) solid var(--k-line-faint); border-radius: var(--k-radius);
+  outline-offset: -2px; overscroll-behavior: contain; }
+.k-roster-row { display: flex; justify-content: space-between; align-items: baseline; gap: var(--k-pad); }
+.k-roster-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.k-roster-seat { flex: none; font-size: calc(var(--k-size) * 0.86); }
+.k-roster-slot { min-height: 0; overflow: auto; }
+.k-roster-slot > .k-card { max-width: 560px; }
+
+@media (max-width: 720px) {
+  .k-file-split, .k-roster-split { grid-template-columns: minmax(0, 1fr); }
+  .k-file-facts { grid-template-columns: max-content minmax(0, 1fr); }
+}
+@media (prefers-reduced-motion: reduce) { .k-gauge-fill { transition: none; } }
