@@ -76,7 +76,9 @@ const KEY_HELP = [
 const KEY_LABEL = { Space: 'Space', Period: '.', Comma: ',', Slash: '/', BracketLeft: '[', BracketRight: ']', Backspace: '⌫', Backquote: '`', Minus: '−', Equal: '=', Semicolon: ';', Quote: "'", Backslash: '\\', Enter: 'Return', Tab: 'Tab', ArrowUp: '↑', ArrowDown: '↓', ArrowLeft: '←', ArrowRight: '→' };
 const keyLabel = code => KEY_LABEL[code] || (code || '').replace(/^Key|^Digit/, '');
 /** Keys the browser or macOS keeps for itself, and the fixed modifiers. */
-const RESERVED = new Set(['Escape', 'ShiftLeft', 'ShiftRight', 'ControlLeft', 'ControlRight', 'AltLeft', 'AltRight', 'MetaLeft', 'MetaRight', 'CapsLock', 'F3', 'F4', 'F6', 'F7', 'F8', 'F10', 'F11', 'F12', 'Tab']);
+const RESERVED = new Set(['Escape', 'ShiftLeft', 'ShiftRight', 'ControlLeft', 'ControlRight', 'AltLeft', 'AltRight', 'MetaLeft', 'MetaRight', 'CapsLock', 'F3', 'F4', 'F6', 'F7', 'F8', 'F10', 'F11', 'F12', 'Tab',
+  // fixed jobs of their own: action groups on the digits, throttle on the arrows (Stage could be put on one of these)
+  'Digit0', 'Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5', 'Digit6', 'Digit7', 'Digit8', 'Digit9', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight']);
 
 export function createFlightScreen(app) {
   injectFlightCss();
@@ -1443,6 +1445,8 @@ export function createFlightScreen(app) {
     app.goto(name, params);
   }
 
+  /** A scenario's brief is up: the flight waits behind it (a ship that starts falling used to fall while it was read). */
+  const briefing = () => !!(app.scenarios && app.scenarios.panel && app.scenarios.panel.brief);
   // ------------------------------------------------------------------ pause menu
   async function openMenu() {
     if (paused || isModalOpen() || !entered) return;
@@ -1547,7 +1551,7 @@ export function createFlightScreen(app) {
   // ------------------------------------------------------------------ input
   function applyInput(dt) {
     const inp = app.input, v = active();
-    const modal = isModalOpen();
+    const modal = isModalOpen() || briefing();
     if (modal) { if (v) { const c = v.ctrl; c.pitch = c.yaw = c.roll = 0; c.tx = c.ty = c.tz = 0; } return; }
     const shift = inp.down('ShiftLeft') || inp.down('ShiftRight');
     const ctrlKey = inp.down('ControlLeft') || inp.down('ControlRight');
@@ -1891,6 +1895,26 @@ export function createFlightScreen(app) {
           // clear the pad: anything still sitting there is rolled back
           for (const old of w.vessels.slice()) {
             if (old.landed && old.body === SYSTEM.home && old.surface && Math.acos(clamp(old.surface.dir.dot(siteDir), -1, 1)) * old.body.radius < 60) {
+              // A vessel that has flown and come back here (a booster in the tower's arms, a ship landed on the pad) is
+              // recovered as the Tracking Station would: parts value, stored science, and its crew home with their
+              // flight counted. It used to vanish as "rolled off the pad" with nothing paid.
+              if (old.type === 'ship' && old.situation !== 'prelaunch') {
+                let sum = null;
+                try { sum = w.recover(old); } catch { sum = null; }
+                if (sum) {
+                  const names = Array.isArray(sum.crew) ? sum.crew.slice() : [];
+                  let funds = 0, sci = 0;
+                  try { funds = career.creditRecovery(sum.partsCost ?? old.cost, sum.distance || 0, names) || 0; } catch { funds = 0; }
+                  for (const r of sum.science || []) { try { sci += career.creditRecord(r, 1, names) || 0; } catch { /* keep going */ } }
+                  try { if (career.returnCrew) career.returnCrew(names); } catch { /* roster unchanged */ }
+                  const bits = [];
+                  if (funds && career.usesFunds !== false) bits.push(fmt.funds(funds));
+                  if (sci) bits.push('+' + sci.toFixed(1) + ' science');
+                  cleared.push(old.name + ' was recovered from the ' + site + (bits.length ? ' (' + bits.join(', ') + ')' : ''));
+                  if (w.vessels.includes(old)) w.removeVessel(old);
+                  continue;
+                }
+              }
               if (career.releaseCrew) career.releaseCrew(old.crew);
               // the craft that was left standing on the pad goes back to the hangar; its parts are refunded
               let back = 0;
@@ -2008,7 +2032,7 @@ export function createFlightScreen(app) {
     const utBefore = world.ut;
     let v = active();
     perf.begin('sim');
-    if (!paused) {
+    if (!paused && !briefing()) {
       // A craft that can no longer be controlled (flat battery, no pilot) does not answer the player's throttle or
       // staging; a program must not keep firing its engine either. "Land here" on a probe that ran flat threw it off
       // the moon it was landing on.

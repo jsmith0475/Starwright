@@ -11,7 +11,7 @@
 //   { id, type, key, title, text, agency, bodyId, difficulty, objectives: [{kind, label, done, …params}],
 //     advance, reward: {funds, science, rep}, penalty: {funds, rep}, days (deadline length in Verda days | null),
 //     offeredAt, expiresAt, acceptedAt, deadlineAt, state: 'offered'|'active'|'completed'|'failed', closedAt, reason }
-import { PARTS } from './parts.js';
+import { PARTS, currentPartId } from './parts.js';
 import { SYSTEM } from './bodies.js';
 
 export const CONTRACT_VERSION = 1;
@@ -825,6 +825,8 @@ export class ContractBoard {
     const read = (list, state) => (Array.isArray(list) ? list.filter(valid).map(c => {
       const x = JSON.parse(JSON.stringify(c));
       x.state = state;
+      // a part test saved before the part was renamed still names the old id, which no stage will ever fire
+      for (const ob of x.objectives) if (typeof ob.part === 'string') ob.part = currentPartId(ob.part);
       return x;
     }) : []);
     b.offered = read(o.offered, 'offered');

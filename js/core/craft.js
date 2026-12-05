@@ -374,7 +374,8 @@ export class Craft {
     for (const m of group) for (const q of this.subtree(m)) gone.add(q.id);
     this.parts = this.parts.filter(q => !gone.has(q.id));
     this.stages = this.stages.map(s => s.filter(id => !gone.has(id)));
-    if (!this.parts.length) { this.stages = []; this.autoStaging = true; }
+    // the whole craft picked up by its root: the assembly remembers that staging was set by hand, so hanging it again keeps it
+    if (!this.parts.length) { if (this.autoStaging === false) asm.manualStaging = true; this.stages = []; this.autoStaging = true; }
     else if (this.autoStaging) this._autoStage();
     this._pruneGroups();
     return { asm, count, mirror, from };
@@ -415,6 +416,8 @@ export class Craft {
       });
     }
     this._nextId = nextId; this._nextSym = nextSym;
+    const whole = asm.manualStaging && this.parts.length === created.length;
+    if (whole) { this.autoStaging = false; const top = Math.max(-1, ...staged.filter(Number.isInteger)); this.stages = Array.from({ length: top + 1 }, () => []); }
     if (this.autoStaging !== false) this._autoStage();
     else {
       // Manual staging: put stageable parts back where they were, or somewhere sensible, without disturbing the layout.
@@ -430,6 +433,7 @@ export class Craft {
         else this.stages[0].push(p.id);
       });
       if (decs.length) this.stages.splice(Math.min(1, this.stages.length), 0, decs);
+      if (whole) this.stages = this.stages.filter(st => st.length);
     }
     return created;
   }
@@ -920,7 +924,10 @@ export class Craft {
       if (this.parts.some(p => partDef(p.type).engine && !staged.has(p.id))) warnings.push('Some engines are not in any stage.');
       const firstBurn = stats.find(s => s.thrust > 0 || s.jetThrust > 0);
       const winged = defs.some(d => d.wing) && defs.some(d => d.wheel);
-      if (!firstBurn) warnings.push('The engines have no propellant.');
+      const engs = this.parts.filter(p => partDef(p.type).engine);
+      const pushing = engs.some(p => (isTilted(p) ? partAxis(p).y : 1) > 0.05);
+      if (!firstBurn && !pushing) warnings.push(engs.length > 1 ? 'The engines point the wrong way: none of them pushes the craft upward.' : 'The engine points the wrong way: it does not push the craft upward.');
+      else if (!firstBurn) warnings.push('The engines have no propellant.');
       else if (firstBurn.twr < 1 && !winged) warnings.push(`Liftoff thrust-to-weight is ${firstBurn.twr.toFixed(2)}: too heavy to leave the pad.`);
       if (winged) {
         const com = this.centerOfMass(), col = this.centerOfLift();

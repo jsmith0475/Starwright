@@ -473,7 +473,10 @@ function installGlobals() {
     if (app.currentName === 'flight' && app.flight && app.flight.persist) app.flight.persist();
     else if (!GAME_SCREENS.has(app.currentName)) app.save(true);
   };
-  document.addEventListener('visibilitychange', () => { if (document.hidden) saveOnHide(); });
+  // a hidden tab gets no frames, so the game is frozen: its engine, wind and music stop with it and come back with it
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) { saveOnHide(); app.audio.suspend(); } else app.audio.resume();
+  });
   window.addEventListener('pagehide', saveOnHide);
   // Losing the GL context should not kill the page.
   canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); console.warn('[starwright] WebGL context lost'); });

@@ -205,6 +205,7 @@ body[data-screen="flight"] .sw-toasts { top: 132px; }
 .fl-xfer-row { display: grid; grid-template-columns: 54px minmax(0, 1fr) auto; align-items: center; gap: 8px; }
 .fl-xfer-row .sw-label { margin: 0; }
 .fl-xfer-row .sw-input { width: 100%; min-width: 0; height: 30px; padding: 0 8px; font-size: 12px; }
+.fl-xfer-row .sw-input.bad { border-color: var(--sw-red); }
 .fl-xfer-row .unit { font-size: 12px; color: var(--sw-dim); font-weight: 700; min-width: 20px; }
 .fl-xfer-gauges { display: flex; flex-direction: column; gap: 1px; padding: 5px 9px; border-radius: 7px; background: var(--fl-glass-2); border: 1px solid var(--sw-line); }
 .fl-xfer-gauges .fl-res-row { grid-template-columns: 40px 1fr 76px; height: 19px; font-size: 12px; }

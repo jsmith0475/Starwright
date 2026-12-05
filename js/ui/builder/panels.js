@@ -114,7 +114,7 @@ export function partStatRows(d) {
   if (d.torque) rows.push(['Reaction torque', d.torque + ' kN·m']);
   if (d.decoupler) rows.push(['Separation', d.decoupler.hot ? 'Hot staging: the stage above lights first; the ring stays on the stage below' : d.decoupler.force + ' kN kick']);
   if (d.catchPin) rows.push(['Catch pin', 'Two of these and no legs: a stage built to be caught']);
-  if (d.flap) rows.push(['Flap', `${d.flap.area} m² · fitted, does not steer yet`]);
+  if (d.flap) rows.push(['Flap', `${d.flap.area} m² · folds to balance and steer a belly-first descent`]);
   // interstage trusses are not parts in the bin: say on the parts that make one what will appear and what it weighs
   if (typeof PARTS_MOD.wantsInterstage === 'function' && PARTS_MOD.wantsInterstage(d)) {
     let kg = 0; try { kg = PARTS_MOD.interstageMass(d.h, d.r, d.r); } catch { kg = 0; }
@@ -378,7 +378,7 @@ export function createPanels(ed) {
   // ------------------------------------------------------------------ info bar, report, toolbar
   function summary() {
     const c = craft(), stats = stageStats(), atmo = ed.state.atmo;
-    const first = stats.find(s => s.thrust > 0), size = ed.craftSize();
+    const first = stats.find(s => s.thrust > 0 || s.jetThrust > 0), size = ed.craftSize();
     return {
       stats, parts: c.parts.length, mass: c.mass(), cost: c.cost(), truss: typeof c.interstageMass === 'function' ? c.interstageMass() : 0,
       dvVac: stats.reduce((s, x) => s + x.dvVac, 0), dvAtm: stats.reduce((s, x) => s + x.dvAtm, 0),

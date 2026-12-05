@@ -181,3 +181,36 @@ test('a rescue contract never names a Pip already on the roster or in another re
   }
   assert.ok(found >= 6, `enough rescue offers seen (${found})`);
 });
+
+// ---- third round: the low findings ----
+test('a part test contract saved before the part was renamed names the part as it is called now', () => {
+  const career = Career.newGame('career', { seed: 5 });
+  const save = JSON.parse(JSON.stringify(career.toJSON()));
+  save.contracts.active = [{ id: 'cX', type: 'test', key: 'test:eng_kestrel', bodyId: 'verda', title: 'Field Test', agency: 'x', text: '', state: 'active',
+    objectives: [{ kind: 'stageTest', part: 'eng_kestrel', bodyId: 'verda', altMin: 4000, altMax: 9000, spdMin: 100, spdMax: 400, label: 'Stage it' }],
+    reward: { funds: 2200, science: 2, rep: 1 }, penalty: { funds: 500, rep: 2 }, advance: 0, acceptedAt: 0, deadline: 1e9 }];
+  const c2 = Career.fromJSON(save);
+  assert.equal(c2.contracts.active[0].objectives[0].part, 'eng_goshawk');
+});
+
+test('picking the whole craft up by its root and hanging it again keeps staging set by hand', () => {
+  const c = stockCrafts().find(x => x.name === 'Skylark II');
+  const chute = c.parts.find(p => p.type === 'chute'), sparrow = c.parts.find(p => p.type === 'eng_sparrow');
+  c.moveToStage(chute.id, 2); c.moveToStage(sparrow.id, 2); c.removeEmptyStages();
+  const names = () => c.stages.map(s => s.map(id => c.getPart(id).type).sort());
+  const before = names();
+  assert.equal(c.autoStaging, false, 'staging is set by hand');
+  const d = ASM.detach(c, c.root.id);
+  ASM.attach(c, d.asm, [{ parentId: null, node: 'root', x: 0, y: 0, z: 0, yaw: 0, mirror: false }]);
+  assert.equal(c.autoStaging, false, 'still set by hand');
+  assert.deepEqual(names(), before);
+});
+
+test('an engine mounted pointing up is reported as pointing the wrong way, not as out of propellant', () => {
+  const c = stack('up', ['probe_wisp', 'tank_m400', 'eng_goshawk']);
+  const eng = c.parts.find(p => p.type === 'eng_goshawk');
+  eng.flip = true;
+  const w = c.validate();
+  const all = w.warnings.join(' | ');
+  assert.ok(/wrong way/.test(all) && !/no propellant/.test(all), all);
+});
