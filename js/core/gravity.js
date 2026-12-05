@@ -21,3 +21,9 @@ export class CentralGravity {
 }
 
 export const CENTRAL_GRAVITY = new CentralGravity();
+
+/** The gravity model a body's system uses (central gravity for a body built outside any system). */
+export function gravityFor(body) {
+  const s = body.system;
+  return s && s.gravity ? s.gravity : CENTRAL_GRAVITY;
+}
