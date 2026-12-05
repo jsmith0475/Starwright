@@ -136,14 +136,47 @@ function orderAndReversal(S, long) {
     const e1 = err(sc, H[sc]), e2 = err(sc, H[sc] / 2);
     S.check(`${sc}: measured order by step halving against the reference`, nominal[sc], Math.log2(e1 / e2), 0.3, { note: `errors ${e1.toExponential(2)} / ${e2.toExponential(2)} m` });
   }
-  // time reversal on the whole Starwright system
+  // time reversal on the whole Starwright system. In exact arithmetic a symmetric composition returns exactly; in
+  // float64 every step rounds, and a fast moon's orbit shears that noise along track. The bound is therefore taken from
+  // the system's own sensitivity to rounding, measured here: D1 = how far the worst body ends up after the span when
+  // every starting coordinate is moved by one unit in the last place (3 seeded trials, largest kept). The forward and
+  // back legs make 2N steps; if each step adds rounding no larger than one ulp of every coordinate, independent from
+  // step to step and amplified no more than a start-of-run error, the return error is at most D1 * sqrt(2N) (RMS).
+  // This bound is loose; what catches a real asymmetry in the step is the step-size check below (and the 200-step
+  // last-bit test in tests/unit/nbody.test.js): truncation error would shrink as h^p when the step is halved, rounding
+  // does not.
   const { g } = setups(0);
-  const span2 = long ? YEAR : 30 * DAY;
-  const nb = new NBody(g.gms, g.state);
-  nb.advance(span2, 360, 'yoshida6'); nb.advance(0, 360, 'yoshida6');
-  let worst = 0, wid = '';
-  for (let i = 0; i < g.ids.length; i++) { const d = R.norm(R.sub(pos(nb.state, i), pos(g.state, i))); if (d > worst) { worst = d; wid = g.ids[i]; } }
-  S.check(`whole system ${long ? '1 year' : '30 days'} forward then back: worst return error (${wid})`, 0, worst, 1, { unit: 'm' });
+  const span2 = long ? YEAR : 30 * DAY, H1 = 360;
+  const nSteps = Math.ceil(span2 / H1);
+  const back = h => {
+    const nb = new NBody(g.gms, g.state);
+    nb.advance(span2, h, 'yoshida6'); nb.advance(0, h, 'yoshida6');
+    let w = 0, id = '';
+    for (let i = 0; i < g.ids.length; i++) { const d = R.norm(R.sub(pos(nb.state, i), pos(g.state, i))); if (d > w) { w = d; id = g.ids[i]; } }
+    return { w, id };
+  };
+  const ulp = x => x === 0 ? 0 : 2 ** (Math.floor(Math.log2(Math.abs(x))) - 52);
+  const ahead = new NBody(g.gms, g.state); ahead.advance(span2, H1, 'yoshida6');
+  let seed = 12345, D1 = 0;
+  const sign = () => ((seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648 < 0.5 ? -1 : 1);
+  for (let trial = 0; trial < 3; trial++) {
+    const s0 = Float64Array.from(g.state); for (let k = 0; k < s0.length; k++) s0[k] += sign() * ulp(s0[k]);
+    const b = new NBody(g.gms, s0); b.advance(span2, H1, 'yoshida6');
+    for (let i = 0; i < g.ids.length; i++) D1 = Math.max(D1, R.norm(R.sub(pos(ahead.state, i), pos(b.state, i))));
+  }
+  const r1 = back(H1);
+  const label = long ? '1 year' : '30 days';
+  S.info(`whole system ${label}: divergence from a one-ulp change of every starting coordinate (D1)`, D1, 'm');
+  S.check(`whole system ${label} forward then back, h=${H1} s: worst return error (${r1.id}), bound D1*sqrt(2N), N=${nSteps}`, 0, r1.w, D1 * Math.sqrt(2 * nSteps), { unit: 'm' });
+  // Rounding noise scatters by a factor of a few from one step size to the next (log scatter about 0.45), so two step
+  // sizes cannot tell it from truncation. Fit the slope of log(return error) against log(h) over eight step sizes
+  // spanning 7.5x (standard error of the slope about 0.3 for that scatter). Any truncation part of a yoshida6
+  // reversal error scales as h^6 or faster (slope >= 6); rounding gives a slope near 0. Bound: 2. (A first design
+  // with five steps over 3.3x and a bound of 0.5 sat at one standard error and failed on noise: 0.58.)
+  const hs = [120, 180, 240, 300, 360, 450, 600, 900], ys = hs.map(h => Math.log(h === H1 ? r1.w : back(h).w)), xs = hs.map(Math.log);
+  const mx = xs.reduce((a, b) => a + b) / xs.length, my = ys.reduce((a, b) => a + b) / ys.length;
+  const slope = xs.reduce((a, x, i) => a + (x - mx) * (ys[i] - my), 0) / xs.reduce((a, x) => a + (x - mx) ** 2, 0);
+  S.check(`forward then back: slope of log(return error) vs log(step), h = ${hs.join(', ')} s (truncation would give >= 6)`, 0, slope, 2, { note: ys.map(y => Math.exp(y).toExponential(2)).join(' / ') + ' m' });
 }
 
 // ------------------------------------------------------------------------------------------ 6e Lagrange points

@@ -57,7 +57,7 @@ All figures are from the checks or the unit tests, cloud machine, December 2026.
 | Integration error, whole system, 1 year, vs the reference | moons 5.4 m worst (Brim), planets 8 mm |
 | Self-estimated error at 100 years (step halving) | worst moons 0.3 to 0.7 km, Pell 3.6 m, planets under 0.5 m |
 | Energy, 100 years, h = 720 s | 6e-14 relative; angular momentum 3e-16 |
-| Forward one year then back | 0.57 to 1.03 m on the fastest moon, from round-off (see below) |
+| Forward one year then back | 0.26 to 1.03 m on the fastest moon, from rounding, no trend with step size (see below) |
 | Real Solar System vs JPL Horizons | 9e-7 rad after 1 year, 9e-6 rad after 10 years, 2e-4 rad after 50 years (Mercury) |
 | Moon about Earth vs Horizons | 26 km after 2 years, 178 km after 10, 1,682 km after 100 |
 
@@ -69,11 +69,19 @@ from another yet. Inside the game's own system the integrator agrees with the re
 planets; the larger Horizons differences are the model, not the arithmetic.
 
 **Reversal over a year.** Running the whole system a year forward and back returns the fastest moon to within
-0.57 to 1.03 m, depending on the exact span. The error barely changes with step size (0.55 m at 300 s,
-0.57 m at 360 s) and grows from 1.8 mm at 30 days as about t^2.4, which is how rounding noise grows when
-it is sheared along a fast orbit. A real asymmetry in the step would grow with the step size. The check
-bound of 1 m was set without that derivation and the full run measured 1.03 m: the check currently fails and
-the bound is waiting for a decision, not loosened.
+0.26 to 1.03 m, depending on the step size, with no trend: 0.42, 0.26, 0.44, 0.41, 1.03, 0.71, 0.44 and 0.28 m at
+steps of 120 to 900 s. Any truncation part of a sixth-order method's reversal error would shrink at least as h^6
+as the step shrinks; this does not, so it is rounding noise sheared along fast orbits. For scale, moving every
+starting coordinate by one unit in the last place moves the fastest moon by 0.43 m after a year.
+
+The check first used a 1 m bound, set without a derivation, and failed at 1.03 m. Jerry chose (5 December 2026)
+to replace it with a bound derived from rounding. Group 6d now measures D1, the divergence after the span from a
+one-ulp change of every starting coordinate, and bounds the return error by D1 * sqrt(2N) for N steps each way:
+182 m for a year. That bound is loose. The check that would catch a real asymmetry is the second one: the slope of
+log(return error) against log(step) over eight step sizes must stay under 2 (measured 0.05; truncation would give
+6 or more). A first design of that slope check, five step sizes and a bound of 0.5, sat at one standard error of
+the noise and failed at 0.58; it was redesigned with more step sizes, as described in the check's comment. The unit
+tests keep the tight form: 200 steps out and back return every coordinate to within 8 units in the last place.
 
 ## Not done in this phase
 

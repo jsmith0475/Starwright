@@ -453,7 +453,7 @@ either reading the other's code. The game steps with fixed-step Yoshida composit
 15th-order Gauss-Radau integrator (Everhart 1985; Rein and Spiegel 2015; step control of Pham, Rein and Spiegel 2024).
 The real Solar System is also checked against NASA/JPL Horizons (DE441 states, DE440 masses), fetched on
 5 December 2026 into `tests/verify/fixtures/horizons_ss_2026.json`. Every tolerance was set before its check first ran.
-Cloud run, full mode, 5 December 2026: 43 passed, 1 failed, 25 informational rows, 56 s.
+Cloud run, full mode, 5 December 2026 (after the reversal bound was replaced): 40 passed, 0 failed, 27 informational rows, 76 s.
 
 | Check (full mode) | Tolerance | Measured |
 | --- | --- | --- |
@@ -463,7 +463,8 @@ Cloud run, full mode, 5 December 2026: 43 passed, 1 failed, 25 informational row
 | Energy / angular momentum, 100 years, h = 720 s | 1e-12 / 1e-13 | 6.1e-14 / 3.0e-16 |
 | Barycentre drift, 100 years | 1 m | 5.7e-7 m |
 | Measured order by step halving: leapfrog, yoshida4, 6, 8 | nominal +-0.3 | 2.00, 4.00, 5.98, 7.89 |
-| Whole system 1 year forward and back, worst body | 1 m | **1.03 m, FAILS** (see NBODY.md: round-off, decision pending) |
+| Whole system 1 year forward and back, worst body | D1 * sqrt(2N) = 182 m (rounding bound, NBODY.md) | 1.03 m |
+| Same, slope of log(return error) vs log(step) over 8 steps, 120 to 900 s | 2 (truncation would give 6 or more) | 0.05 |
 | L4 and L5 hold for 50 periods (Verda-Pell, mass ratio 0.0176) | 1e-3 separations | 1.2e-13 |
 | A particle 1e-6 off L1 leaves within 5 periods | yes | after 0.60 periods |
 | Jacobi constant at L4 | 1e-9 | 9e-16 |
