@@ -201,6 +201,10 @@ export class World {
     // climbing) cannot be put on rails: fast warp waits for it, or the player lets it go (World.release)
     const held = this.trackedInFlight();
     if (held) { this._limitReason = `${held.name} in flight`; return PHYSICS_WARP_MAX; }
+    // the same for a ship or a Pip close by that is still coming down (a capsule under its parachute a kilometre from
+    // the landed vessel): on rails it has no air and no ground contact, and it was removed as "crashed" with its crew
+    const close = this.nearInFlight();
+    if (close) { this._limitReason = `${close.name} in flight`; return PHYSICS_WARP_MAX; }
     if (a.landed) return top;
     if (a.grounded) {
       // rolling or sliding on the ground: physics warp only; once it has all but stopped it is parked and may warp
@@ -261,12 +265,19 @@ export class World {
     if (!a || a.dead || !this.vessels.includes(a)) return [];
     if (this.warpIndex > PHYSICS_WARP_MAX) this._setWarp(0, 'stage');
     if (a.onRails) this._leaveRails(a);
+    this._sync(a);
     const before = this._ev.length;
     a.activateNextStage(this._ev);
     const out = this._ev.slice(before);
     this._processEvents();
     return out;
   }
+  /**
+   * A landed vessel about to shed parts stands where the ground is NOW. Under rails warp nothing simulates it, so its
+   * last simulated time is the moment the warp began, and a stage dropped then appeared where the vessel had been at
+   * that moment: 20 km away after 100 s at 10x, and "burned up".
+   */
+  _sync(v) { if (v && v.landed) { v._lastUt = this.ut; v.syncLanded(this.ut); } }
   switchTo(vessel) {
     if (!vessel || vessel.dead || !this.vessels.includes(vessel)) return false;
     this.active = vessel;
@@ -355,6 +366,7 @@ export class World {
     if (!port || port.dockedTo === null || port.dockedTo === undefined) return null;
     if (this.warpIndex > PHYSICS_WARP_MAX) this._setWarp(0, 'undock');
     if (vessel.onRails) this._leaveRails(vessel);
+    this._sync(vessel);
     const parts = [port.id, port.dockedTo];
     const other = vessel.undockPort(partId, DOCKING.UNDOCK_SPEED);
     if (!other) return null;
@@ -736,6 +748,16 @@ export class World {
   /** The vessels (not the active one) being flown under full physics far away, in the order they were taken on. */
   get tracked() { return this._tracked.filter(v => !v.dead && this.vessels.includes(v)); }
   /** A tracked vessel that is still in flight (it holds fast warp off), or null. */
+  /** A ship or Pip near the active vessel that is off the ground and too low to go on rails, or null. */
+  nearInFlight() {
+    const a = this.active;
+    for (const v of this._loaded || this.vessels) {
+      if (v === a || v.dead || v.landed || v.type === 'debris' || v.type === 'flag' || !v.body) continue;
+      if (!this._near(v, a)) continue;
+      if (v.pos.length() - v.body.radius < railMinAltitude(v.body)) return v;
+    }
+    return null;
+  }
   trackedInFlight() {
     const a = this.active;
     for (const v of this._tracked) {
@@ -1045,7 +1067,9 @@ export class World {
   /** Fire an action group ('1'..'9', 'gear', 'lights', 'brakes', 'abort') on a vessel (default: the active one). → actions done. */
   fireGroup(name, vessel = this.active) {
     if (!vessel || vessel.dead) return 0;
+    if (this.warpIndex > PHYSICS_WARP_MAX) this._setWarp(0, 'stage');     // an action group can decouple or light an engine, like a stage
     if (vessel.onRails) this._leaveRails(vessel);
+    this._sync(vessel);
     const n = vessel.fireGroup(name, this._ev);
     this._processEvents();
     return n;

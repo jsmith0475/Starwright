@@ -188,6 +188,8 @@ export function openSettings(app) {
     app.career = c;
     c.settings = app.settings;
     app.world = null;
+    // quicksaves belong to the game they were made in: the old one would bring the replaced program back on F9
+    try { localStorage.removeItem(c.scenario ? 'starwright.scenario.quicksave.v1' : 'starwright.quicksave.v1'); } catch { /* private mode */ }
     app.save(true);
     app.toast('Loaded ' + (c.scenario ? 'the scenario "' + c.scenario.name + '"' : what) + (playingScenario && !c.scenario ? ' as your own program.' : '.'), 'good');
     dlg.close(true);

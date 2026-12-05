@@ -35,6 +35,10 @@ const REPO_URL = 'https://github.com/jsmith0475/Starwright';
 export const RECENT_DAYS = 6;
 
 export const RELEASES = [
+  { id: 'bug-hunt-fixes-2', date: '2026-12-05', title: 'Smaller faults put right',
+    text: 'Fast warp waits for a capsule still coming down nearby. Guidance lets go when a craft loses control. The tower refuses a second booster, rescue contracts stop reusing names, and engines mirrored round three or more side tanks sit straight. A scenario waits behind its brief, Cmd shortcuts no longer move the throttle, and the map\'s burn time follows the rocket equation.' },
+  { id: 'bug-hunt-fixes-1', date: '2026-12-05', title: 'Burns that finish, and flights that are saved',
+    text: 'Fly the next maneuver now finishes long burns on weak engines and no longer overshoots when a stage runs out part way. Dropping a stage on the ground leaves the rest of the craft where it stood. In the map, Backspace only deletes the maneuver and Shift leaves the throttle alone. A flight is saved every minute and when the tab closes, flags stay planted, and stored science is paid in full.' },
   { id: 'physics-audit-fixes', date: '2026-11-25', title: 'Spins that hold, and the right air on every world',
     text: 'Free spins now hold steady instead of growing until a craft breaks apart, small capsules turn as their real weight allows, and engines feel each world\'s true air pressure. Time warp no longer flies through a moon it was about to meet, the heat readout shows the hottest part, wings drag more past the speed of sound, and the landing predictor counts folded wings and flaps.' },
   { id: 'craft-collide', date: '2026-11-24', title: 'Craft bump into each other',

@@ -114,7 +114,9 @@ export function stepTower(world, ev) {
     // above the arms: nothing yet. Going up (a lift-off from the mount): nothing either.
     if (s.clearance > TOWER.hang + TOWER.window) { v._catchSeen = s.vs < 0; v._catchMissed = false; continue; }
     if (!v._catchSeen || v._catchMissed || s.clearance < TOWER.hang - 2) continue;
-    const fault = catchFault(s);
+    // arms that already hold a stage cannot take another: the second used to be "caught" inside the first
+    const full = world.vessels.some(o => o !== v && !o.dead && o.landed && o.surface && o.surface.held === 'tower' && o.body === v.body);
+    const fault = full ? 'coming down onto arms that already hold a stage' : catchFault(s);
     if (fault) { v._catchMissed = true; ev.push({ type: 'catchMissed', vessel: v, site: 'tower', reason: fault, ...s }); continue; }
     hold(world, v, s, ev);
   }

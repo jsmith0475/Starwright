@@ -767,8 +767,10 @@ export function createHud(app, act) {
     };
     const selFrom = mkSelect('from'), selTo = mkSelect('to');
     const amount = el('input', { class: 'sw-input', attrs: { type: 'number', min: '0', step: 'any', placeholder: 'all', inputmode: 'decimal', 'data-xfer': 'amount', 'aria-label': 'Amount in ' + unit } });
-    const go = what => { const moved = act.transfer(xfer.from, xfer.to, res, what); live(); return moved; };
-    const typed = () => { const t = amount.value.trim(); return t === '' ? 'all' : Number(t); };
+    // an amount the browser cannot read as a number ("1-5") comes back as an empty field: that is a mistake to point
+    // at, not "all that fits"
+    const go = what => { if (what === null) { amount.classList.add('bad'); amount.focus(); return 0; } amount.classList.remove('bad'); const moved = act.transfer(xfer.from, xfer.to, res, what); live(); return moved; };
+    const typed = () => { if (amount.validity && amount.validity.badInput) return null; const t = amount.value.trim(); if (t === '') return 'all'; const n = Number(t); return Number.isFinite(n) && n >= 0 ? n : null; };
     amount.addEventListener('keydown', e => { if (e.key === 'Enter') { go(typed()); amount.blur(); } else if (e.key === 'Escape') amount.blur(); e.stopPropagation(); });
     const btn = (key, text, tip, fn, cls = '') => el('button', { class: 'sw-btn small ' + cls, text, tip, attrs: { type: 'button', 'data-action': key }, on: { click: e => { e.currentTarget.blur(); fn(); } } });
     const gauge = which => { const fill = el('i'), amt = el('span', { class: 'amt' }); return { fill, amt, node: el('div', { class: 'fl-res-row', data: { xferGauge: which } }, el('span', { class: 'nm', text: which === 'from' ? 'From' : 'Into' }), el('div', { class: 'sw-bar' + (res === 'elec' ? ' green' : '') }, fill), amt) }; };

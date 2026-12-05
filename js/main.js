@@ -272,6 +272,8 @@ const app = {
     app.career = c;
     app.career.settings = app.settings;
     app.world = null;
+    // a save written by an older version when the tab closed in flight: its crew are "On a mission" with no vessel
+    if (typeof c.reconcileCrew === 'function' && c.reconcileCrew().length) app.save(true);
     return to && app.screens[to] ? app.goto(to, params || {}) : app.goto('hub');
   },
 
@@ -464,8 +466,18 @@ function installGlobals() {
     if (t && !t.disabled && !t.classList.contains('disabled') && !t.classList.contains('static')) app.audio.play('click');
   }, true);
   // Save when the tab is hidden or closed (never on the title screen, which has no career).
-  document.addEventListener('visibilitychange', () => { if (document.hidden && app.career && !GAME_SCREENS.has(app.currentName)) app.save(true); });
-  window.addEventListener('pagehide', () => { if (app.career && !GAME_SCREENS.has(app.currentName)) app.save(true); });
+  // In flight the screen writes the flight itself first (flight.persist): the plain save would keep the program as it
+  // was at launch, paid for and crewed, with no vessel.
+  const saveOnHide = () => {
+    if (!app.career) return;
+    if (app.currentName === 'flight' && app.flight && app.flight.persist) app.flight.persist();
+    else if (!GAME_SCREENS.has(app.currentName)) app.save(true);
+  };
+  // a hidden tab gets no frames, so the game is frozen: its engine, wind and music stop with it and come back with it
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) { saveOnHide(); app.audio.suspend(); } else app.audio.resume();
+  });
+  window.addEventListener('pagehide', saveOnHide);
   // Losing the GL context should not kill the page.
   canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); console.warn('[starwright] WebGL context lost'); });
   canvas.addEventListener('webglcontextrestored', () => { console.warn('[starwright] WebGL context restored'); onResize(); });

@@ -84,8 +84,11 @@ function inline(text) {
   return parseInline(text).map(s => s.math !== undefined ? math(s.math) : s.b !== undefined ? el('b', { text: s.b }) : s.i !== undefined ? el('em', { text: s.i }) : document.createTextNode(s.t));
 }
 
+// a day here is the game's day (one turn of the home world, 5.5 h), as on the clock, the map and contract deadlines;
+// 86,400 s days made a transfer read 4.4 times shorter than the same trip on the map
+const GAME_DAY = SYSTEM.home.rotPeriod;
 const fmt0 = x => Number.isFinite(x) ? Math.round(x).toLocaleString('en-US') : 'n/a';
-const fmtT = s => !Number.isFinite(s) ? 'n/a' : s < 7200 ? (s / 60).toFixed(1) + ' min' : s < 172800 ? (s / 3600).toFixed(1) + ' h' : (s / 86400).toFixed(1) + ' days';
+const fmtT = s => !Number.isFinite(s) ? 'n/a' : s < 7200 ? (s / 60).toFixed(1) + ' min' : s < 172800 ? (s / 3600).toFixed(1) + ' h' : (s / GAME_DAY).toFixed(1) + ' days';
 const numIn = (label, value, attrs = {}) => { const i = el('input', { attrs: { type: 'number', value: String(value), step: 'any', ...attrs } }); return [el('label', null, label, i), i]; };
 const outRow = (key, label) => { const dd = el('dd', { attrs: { 'data-out': key }, text: '' }); return [el('div', null, el('dt', { text: label }), dd), dd]; };
 

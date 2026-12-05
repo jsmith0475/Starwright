@@ -186,7 +186,8 @@ export function createBuilderScreen(app) {
     dropHeld(); hoverId = null; placement = null; selected = null;
     changed({ name: true });
   }
-  function undo() { cancelHeld(); if (!undoStack.length) return false; redoStack.push(snapshot()); restore(undoStack.pop()); return true; }
+  // putting back a part pulled off the craft is itself the step undone (it used to undo that and one more)
+  function undo() { if (held && held.undoAtPickup && undoStack.length) { cancelHeld(); return true; } cancelHeld(); if (!undoStack.length) return false; redoStack.push(snapshot()); restore(undoStack.pop()); return true; }
   function redo() { cancelHeld(); if (!redoStack.length) return false; undoStack.push(snapshot()); restore(redoStack.pop()); return true; }
 
   /** The design as saved: the craft plus its notes, its building and the loose pieces parked beside it. */

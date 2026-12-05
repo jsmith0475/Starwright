@@ -268,7 +268,8 @@ function createPanel(app) {
       briefPending = null; brief = true; shownKey = '';
       onKey = e => {
         if (!brief || isModalOpen()) return;
-        if (e.key === 'Enter' || e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closeBrief(); }
+        // Space too: with the Begin button in focus it pressed the button and fired the first stage behind it
+        if (e.key === 'Enter' || e.key === 'Escape' || e.key === ' ' || e.code === 'Space') { e.preventDefault(); e.stopImmediatePropagation(); closeBrief(); }
       };
       window.addEventListener('keydown', onKey, true);
     }

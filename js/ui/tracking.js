@@ -75,7 +75,10 @@ export function createTrackingScreen(app, options = {}) {
       const back = (flyId != null && world.vessels.find(v => v.id === flyId && flyable(v))) || world.vessels.find(flyable) || null;
       world.active = back;
       const keep = world.vessels.some(flyable);
-      career.flightState = keep && typeof world.toJSON === 'function' ? world.toJSON() : null;
+      const json = typeof world.toJSON === 'function' ? world.toJSON() : null;
+      career.flightState = keep ? json : null;
+      if (json && Array.isArray(json.flags)) career.flags = json.flags;      // flags outlive the last vessel
+      if (typeof career.pruneFlightLog === 'function') career.pruneFlightLog(world.vessels.filter(x => !x.dead).map(x => x.id));
       if (Number.isFinite(world.ut)) career.ut = Math.max(career.ut || 0, world.ut);
     } catch (err) { console.warn('[tracking] could not save the flight state:', err && err.message); }
     world.active = keepActive;
@@ -139,7 +142,7 @@ export function createTrackingScreen(app, options = {}) {
     let funds = 0, sci = 0;
     if (career) {
       try { if (typeof career.creditRecovery === 'function') funds = career.creditRecovery(summary.partsCost ?? cost, summary.distance || 0, names) || 0; } catch { funds = 0; }
-      for (const r of summary.science || []) { try { if (typeof career.creditScience === 'function') sci += career.creditScience(r.experiment, r.bodyId, r.situation, 1, names) || 0; } catch { /* keep going */ } }
+      for (const r of summary.science || []) { try { if (typeof career.creditRecord === 'function') sci += career.creditRecord(r, 1, names) || 0; } catch { /* keep going */ } }
       try { if (typeof career.returnCrew === 'function') career.returnCrew(names); } catch { /* roster unchanged */ }
     }
     if (app.audio && app.audio.play) { try { app.audio.play('success'); } catch { /* optional */ } }
@@ -203,7 +206,9 @@ export function createTrackingScreen(app, options = {}) {
       toast('Warp stopped · ' + alarm.what, 'warn', 6000);
       if (app.audio && app.audio.play) { try { app.audio.play('click'); } catch { /* optional */ } }
     }
-    if (world.ut - before > 30) dirty = true;
+    // any warped time is worth keeping: at 60 frames a second a frame passes 30 s only at 10,000x, so nine days
+    // warped at 1000x were thrown away on leaving or pressing Fly
+    if (world.ut - before > 30 || (world.warpIndex > 0 && world.ut > before)) dirty = true;
   }
 
   function onWorldEvent(type, p) {

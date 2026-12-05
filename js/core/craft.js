@@ -374,7 +374,8 @@ export class Craft {
     for (const m of group) for (const q of this.subtree(m)) gone.add(q.id);
     this.parts = this.parts.filter(q => !gone.has(q.id));
     this.stages = this.stages.map(s => s.filter(id => !gone.has(id)));
-    if (!this.parts.length) { this.stages = []; this.autoStaging = true; }
+    // the whole craft picked up by its root: the assembly remembers that staging was set by hand, so hanging it again keeps it
+    if (!this.parts.length) { if (this.autoStaging === false) asm.manualStaging = true; this.stages = []; this.autoStaging = true; }
     else if (this.autoStaging) this._autoStage();
     this._pruneGroups();
     return { asm, count, mirror, from };
@@ -415,6 +416,8 @@ export class Craft {
       });
     }
     this._nextId = nextId; this._nextSym = nextSym;
+    const whole = asm.manualStaging && this.parts.length === created.length;
+    if (whole) { this.autoStaging = false; const top = Math.max(-1, ...staged.filter(Number.isInteger)); this.stages = Array.from({ length: top + 1 }, () => []); }
     if (this.autoStaging !== false) this._autoStage();
     else {
       // Manual staging: put stageable parts back where they were, or somewhere sensible, without disturbing the layout.
@@ -430,6 +433,7 @@ export class Craft {
         else this.stages[0].push(p.id);
       });
       if (decs.length) this.stages.splice(Math.min(1, this.stages.length), 0, decs);
+      if (whole) this.stages = this.stages.filter(st => st.length);
     }
     return created;
   }
@@ -528,7 +532,7 @@ export class Craft {
       const base = specs.slice();
       for (const m of group) {
         if (m === t) continue;
-        const xf = memberTransform(t, m);
+        const xf = memberTransform(t, m, group.length <= 2);
         for (const s of base) {
           const src = this.getPart(s.parentId);
           const img = xf({ x: src.pos.x, y: src.pos.y, z: src.pos.z, yaw: src.rot, mirror: false });
@@ -920,7 +924,10 @@ export class Craft {
       if (this.parts.some(p => partDef(p.type).engine && !staged.has(p.id))) warnings.push('Some engines are not in any stage.');
       const firstBurn = stats.find(s => s.thrust > 0 || s.jetThrust > 0);
       const winged = defs.some(d => d.wing) && defs.some(d => d.wheel);
-      if (!firstBurn) warnings.push('The engines have no propellant.');
+      const engs = this.parts.filter(p => partDef(p.type).engine);
+      const pushing = engs.some(p => (isTilted(p) ? partAxis(p).y : 1) > 0.05);
+      if (!firstBurn && !pushing) warnings.push(engs.length > 1 ? 'The engines point the wrong way: none of them pushes the craft upward.' : 'The engine points the wrong way: it does not push the craft upward.');
+      else if (!firstBurn) warnings.push('The engines have no propellant.');
       else if (firstBurn.twr < 1 && !winged) warnings.push(`Liftoff thrust-to-weight is ${firstBurn.twr.toFixed(2)}: too heavy to leave the pad.`);
       if (winged) {
         const com = this.centerOfMass(), col = this.centerOfLift();
@@ -999,8 +1006,10 @@ const xfRot = (cx, cz, ang, dy = 0) => s => { const v = yawXZ(s.x - cx, s.z - cz
 const xfMove = (dx, dy, dz) => s => ({ ...s, x: s.x + dx, y: s.y + dy, z: s.z + dz });
 const xfMirror = (px = 0) => s => ({ ...s, x: 2 * px - s.x, yaw: wrapPi(Math.PI - s.yaw), mirror: !s.mirror });
 /** The transform that carries symmetry-group member `a` onto member `b`. */
-function memberTransform(a, b) {
-  if (isMirrorPair(a, b)) return xfMirror(0);
+function memberTransform(a, b, pair = true) {
+  // Only a group of two can be a left/right pair. In a ring of 4 or 6 the member opposite the one clicked also looks
+  // like its mirror image, and mirroring that one copy put the new part on the wrong flank (thrust 0.28 m off axis).
+  if (pair && isMirrorPair(a, b)) return xfMirror(0);
   const d = wrapPi(b.rot - a.rot);
   if (Math.abs(d) < 1e-6) return xfMove(b.pos.x - a.pos.x, b.pos.y - a.pos.y, b.pos.z - a.pos.z);
   // solve c + R(d)(a − c) = b for the axis c:  (I − R) c = b − R a

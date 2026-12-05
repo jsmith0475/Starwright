@@ -1096,7 +1096,11 @@ export function createMapView(app, opts = {}) {
   }
   function burnTime(v, node) {
     const dv = dvMag(node.dv);
-    if (!v || !(v.maxThrust > 0) || !(v.mass > 0)) return null;
+    if (!v || !(v.mass > 0)) return null;
+    // by the rocket equation, stage by stage (the plain dv x mass / thrust read 192 s for a 434 s burn on Farwind);
+    // the plain figure stands in only when the vessel has not the delta-v for the node
+    if (typeof v.estimateDeltaV === 'function') { const t = AUTOPILOT.stagedBurnTime(v, dv); if (Number.isFinite(t) && t > 0) return t; }
+    if (!(v.maxThrust > 0)) return null;
     return dv * v.mass / v.maxThrust;
   }
   function warpToNode() {

@@ -76,7 +76,9 @@ const KEY_HELP = [
 const KEY_LABEL = { Space: 'Space', Period: '.', Comma: ',', Slash: '/', BracketLeft: '[', BracketRight: ']', Backspace: '⌫', Backquote: '`', Minus: '−', Equal: '=', Semicolon: ';', Quote: "'", Backslash: '\\', Enter: 'Return', Tab: 'Tab', ArrowUp: '↑', ArrowDown: '↓', ArrowLeft: '←', ArrowRight: '→' };
 const keyLabel = code => KEY_LABEL[code] || (code || '').replace(/^Key|^Digit/, '');
 /** Keys the browser or macOS keeps for itself, and the fixed modifiers. */
-const RESERVED = new Set(['Escape', 'ShiftLeft', 'ShiftRight', 'ControlLeft', 'ControlRight', 'AltLeft', 'AltRight', 'MetaLeft', 'MetaRight', 'CapsLock', 'F3', 'F4', 'F6', 'F7', 'F8', 'F10', 'F11', 'F12', 'Tab']);
+const RESERVED = new Set(['Escape', 'ShiftLeft', 'ShiftRight', 'ControlLeft', 'ControlRight', 'AltLeft', 'AltRight', 'MetaLeft', 'MetaRight', 'CapsLock', 'F3', 'F4', 'F6', 'F7', 'F8', 'F10', 'F11', 'F12', 'Tab',
+  // fixed jobs of their own: action groups on the digits, throttle on the arrows (Stage could be put on one of these)
+  'Digit0', 'Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5', 'Digit6', 'Digit7', 'Digit8', 'Digit9', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight']);
 
 export function createFlightScreen(app) {
   injectFlightCss();
@@ -87,6 +89,8 @@ export function createFlightScreen(app) {
   let career = null;
   let unsub = null, offs = [];
   let paused = false, mapOpen = false, entered = false, leaving = false;
+  let uncontrolled = 0;                       // seconds the vessel under a guidance program has been uncontrollable
+  let sinceSave = 0;                          // real seconds since the flight was last written to the save (persist)
   let speedMode = 'surface', aboveLine = null, lastVesselId = null;
   let launchSnap = null, resumeSnap = null, quick = null, assist = null, assistKind = '';
   let caAcc = 1, caKey = '', lastTarget = null, targetLostAt = -1;
@@ -548,6 +552,9 @@ export function createFlightScreen(app) {
     if (from && from !== v && !from.dead && fromAssist && !fromAssist.done && PARKABLE.has(fromKind) && (fromAssist.vessel || from) === from) {
       parked.set(from.id, { ctl: fromAssist, kind: fromKind });
       from.program = fromKind;
+    } else if (from && from !== v && !from.dead && fromAssist && !fromAssist.done) {
+      // a program that stops when its vessel is left must not leave the engine at the throttle it last set
+      from.ctrl.throttle = 0; releaseControls(from);
     }
     controlled = v; assist = null; assistKind = ''; lostInfo = null;
     const back = parked.get(v.id);
@@ -975,7 +982,7 @@ export function createFlightScreen(app) {
       v.science.splice(i, 1);
       let need = 5;
       for (const p of v.parts.values()) { if (need <= 0) break; if (p.res.elec > 0) { const take = Math.min(need, p.res.elec); p.res.elec -= take; need -= take; } }
-      const pts = career.creditScience(rec.experiment, rec.bodyId, rec.situation, 0.5, v.crew.slice());
+      const pts = career.creditRecord(rec, 0.5, v.crew.slice());
       toast('Transmitted ' + ((EXPERIMENTS[rec.experiment] || {}).name || 'result') + (pts > 0 ? ': +' + pts.toFixed(1) + ' science' : ' (nothing new to learn)'), pts > 0 ? 'good' : 'info');
       if (pts > 0) app.audio.play('success');
       hud.refreshPanels();
@@ -994,12 +1001,12 @@ export function createFlightScreen(app) {
       const funds = career.creditRecovery(summary.partsCost ?? cost, summary.distance || 0, crewNames);
       let sci = 0; const lines = [];
       for (const r of summary.science || []) {
-        const pts = career.creditScience(r.experiment, r.bodyId, r.situation, 1, crewNames);
+        const pts = career.creditRecord(r, 1, crewNames);      // the record carries its biome and any lab bonus
         sci += pts;
         lines.push([((EXPERIMENTS[r.experiment] || {}).name || r.experiment) + ' · ' + ((SYSTEM.byId[r.bodyId] || {}).name || r.bodyId), pts > 0 ? '+' + pts.toFixed(1) : '—']);
       }
       const home = career.returnCrew(summary.crew || []);
-      app.save(true);
+      persist();                                              // the recovered vessel leaves the save with its payout
       app.audio.play('success');
       const grid = el('div', { class: 'fl-sum', data: { summary: 'recovery' } });
       const row = (k, val, cls = '') => grid.append(el('span', { class: 'k ' + cls, text: k }), el('span', { class: 'v ' + cls, text: val }));
@@ -1060,8 +1067,9 @@ export function createFlightScreen(app) {
         if (rocket && v.verticalSpeed > -5) add('ascent', 'Ascent to orbit', 'takes over the climb to a ' + Math.round((atmoH + 10000) / 1000) + ' km orbit');
       }
       if (orbiting) {
-        if (hyper) add('circ', 'Plan: capture into orbit', 'a braking burn at the periapsis (' + fmt.dist(v.periapsis) + ' up)', v.periapsis > atmoH, 'The periapsis is in the ' + (atmoH ? 'air' : 'ground'), true);
-        if (hyper && tgt && !tgt.parts && tgt.radius && tgt.parent === body) add('capmoon', 'Plan: capture, reaching out to ' + tgt.name, 'a smaller braking burn into a long orbit that touches the path of ' + tgt.name + '; match planes at its top for little fuel', v.periapsis > atmoH, 'The periapsis is in the ' + (atmoH ? 'air' : 'ground'), true);
+        const outbound = hyper && v.pos.dot(v.vel) > 0;        // past the closest point: nothing left to capture at
+        if (hyper) add('circ', 'Plan: capture into orbit', 'a braking burn at the periapsis (' + fmt.dist(v.periapsis) + ' up)', v.periapsis > atmoH && !outbound, outbound ? 'The closest point is already behind you. Burn retrograde by hand.' : 'The periapsis is in the ' + (atmoH ? 'air' : 'ground'), true);
+        if (hyper && !outbound && tgt && !tgt.parts && tgt.radius && tgt.parent === body) add('capmoon', 'Plan: capture, reaching out to ' + tgt.name, 'a smaller braking burn into a long orbit that touches the path of ' + tgt.name + '; match planes at its top for little fuel', v.periapsis > atmoH, 'The periapsis is in the ' + (atmoH ? 'air' : 'ground'), true);
         if (hyper) { /* nothing more until captured */ }
         else if (v.apoapsis > Math.max(atmoH, 0)) {
           add('circ', 'Plan: circularise at the high point', 'a burn at the apoapsis (' + fmt.dist(v.apoapsis) + ')', true, '', true);
@@ -1151,7 +1159,7 @@ export function createFlightScreen(app) {
       if (!quick) { toast('No quicksave yet (F5 or Shift+K)', 'info'); return false; }
       if (!skipConfirm) {
         paused = true; app.input.releaseAll();
-        const ok = await app.confirm('Load the quicksave?', 'Everything since ' + fmt.date(quick.ut) + ' will be undone.', { okLabel: 'Load quicksave' });
+        const ok = await app.confirm('Load the quicksave?', 'Everything since ' + fmt.date(quick.ut) + ' will be undone, including research, upgrades and contracts since then. Saved designs are kept.', { okLabel: 'Load quicksave' });
         paused = false;
         if (!ok || !entered) return false;
       }
@@ -1395,6 +1403,9 @@ export function createFlightScreen(app) {
     if (!json || !app.Career) return;
     const c = app.Career.fromJSON(JSON.parse(json));
     c.settings = app.settings;
+    // saved designs are the player's work in the hangar, not part of a flight: loading an earlier moment of the
+    // program keeps every design saved since (it used to throw them away without a word)
+    if (career && career.crafts && c.crafts) c.crafts = { ...c.crafts, ...career.crafts };
     app.career = c; career = c;
   }
 
@@ -1434,6 +1445,8 @@ export function createFlightScreen(app) {
     app.goto(name, params);
   }
 
+  /** A scenario's brief is up: the flight waits behind it (a ship that starts falling used to fall while it was read). */
+  const briefing = () => !!(app.scenarios && app.scenarios.panel && app.scenarios.panel.brief);
   // ------------------------------------------------------------------ pause menu
   async function openMenu() {
     if (paused || isModalOpen() || !entered) return;
@@ -1538,7 +1551,7 @@ export function createFlightScreen(app) {
   // ------------------------------------------------------------------ input
   function applyInput(dt) {
     const inp = app.input, v = active();
-    const modal = isModalOpen();
+    const modal = isModalOpen() || briefing();
     if (modal) { if (v) { const c = v.ctrl; c.pitch = c.yaw = c.roll = 0; c.tx = c.ty = c.tz = 0; } return; }
     const shift = inp.down('ShiftLeft') || inp.down('ShiftRight');
     const ctrlKey = inp.down('ControlLeft') || inp.down('ControlRight');
@@ -1588,7 +1601,7 @@ export function createFlightScreen(app) {
     if (hit('gear')) actions.toggleLegs();
     if (hit('engineSet')) actions.nextEngineSet();
     if (hit('lights')) actions.toggleLightsAndPanels();
-    if (hit('abort')) actions.fireGroup('abort');
+    if (hit('abort') && !mapOpen) actions.fireGroup('abort');   // in the map Backspace deletes the selected maneuver, and only that
     if (!shift && !ctrlKey && !alt) for (let i = 1; i <= 9; i++) if (inp.pressed('Digit' + i)) actions.fireGroup(i);
     // brakes: on while B is held (a click on the BRK lamp locks them)
     if (actions.brakeState(v) !== null) {
@@ -1624,7 +1637,8 @@ export function createFlightScreen(app) {
     // ---- throttle (Shift needs a short hold so Shift+K / Shift+L never bump it)
     if (!shift) { shiftHeld = 0; shiftBlocked = false; } else shiftHeld += dt;
     let dThr = 0;
-    if ((shift && shiftHeld > 0.14 && !shiftBlocked) || inp.down('ArrowUp')) dThr += 1;
+    // in the map Shift is a modifier (fine steps on the handles, Shift+Tab), not the throttle; the arrow keys still are
+    if ((shift && !mapOpen && shiftHeld > 0.14 && !shiftBlocked) || inp.down('ArrowUp')) dThr += 1;
     if (ctrlKey || inp.down('ArrowDown')) dThr -= 1;
     if (dThr) c.throttle = clamp(c.throttle + dThr * dt * (fine ? 0.25 : 0.7), 0, 1);
     if (hit('fullThrottle') && !ctrlKey) c.throttle = 1;
@@ -1743,7 +1757,11 @@ export function createFlightScreen(app) {
     // a running program ends its own burn (to 0.03 m/s); cutting it at 0.5 m/s here left a course correction to a
     // small moon up to 0.5 m/s short, which is kilometres of periapsis
     const own = assist && !assist.done;
-    if ((node.rem && dv < 0.5 && !own) || late > Math.max(60, bt / 2 + 30)) {
+    // A burn still being worked off is not an expired plan, however late it runs: the second half of a long burn on a
+    // weak engine always lasts longer than half the burn time worked out from the mass now, and deleting the node
+    // there ended "Fly the next maneuver" 20 to 94 m/s short of an interplanetary ejection while it reported success.
+    const working = own || (node.rem && (v.thrust || 0) > 0);
+    if ((node.rem && dv < 0.5 && !own) || (!working && late > Math.max(60, bt / 2 + 30))) {
       v.removeNode(node);
       if (v.ctrl.sasMode === 'maneuver') { v.ctrl.sasMode = 'hold'; v.sasTarget = null; }
       if (map && map.pruneNodes) { try { map.pruneNodes(); } catch { /* map closed */ } }
@@ -1877,6 +1895,26 @@ export function createFlightScreen(app) {
           // clear the pad: anything still sitting there is rolled back
           for (const old of w.vessels.slice()) {
             if (old.landed && old.body === SYSTEM.home && old.surface && Math.acos(clamp(old.surface.dir.dot(siteDir), -1, 1)) * old.body.radius < 60) {
+              // A vessel that has flown and come back here (a booster in the tower's arms, a ship landed on the pad) is
+              // recovered as the Tracking Station would: parts value, stored science, and its crew home with their
+              // flight counted. It used to vanish as "rolled off the pad" with nothing paid.
+              if (old.type === 'ship' && old.situation !== 'prelaunch') {
+                let sum = null;
+                try { sum = w.recover(old); } catch { sum = null; }
+                if (sum) {
+                  const names = Array.isArray(sum.crew) ? sum.crew.slice() : [];
+                  let funds = 0, sci = 0;
+                  try { funds = career.creditRecovery(sum.partsCost ?? old.cost, sum.distance || 0, names) || 0; } catch { funds = 0; }
+                  for (const r of sum.science || []) { try { sci += career.creditRecord(r, 1, names) || 0; } catch { /* keep going */ } }
+                  try { if (career.returnCrew) career.returnCrew(names); } catch { /* roster unchanged */ }
+                  const bits = [];
+                  if (funds && career.usesFunds !== false) bits.push(fmt.funds(funds));
+                  if (sci) bits.push('+' + sci.toFixed(1) + ' science');
+                  cleared.push(old.name + ' was recovered from the ' + site + (bits.length ? ' (' + bits.join(', ') + ')' : ''));
+                  if (w.vessels.includes(old)) w.removeVessel(old);
+                  continue;
+                }
+              }
               if (career.releaseCrew) career.releaseCrew(old.crew);
               // the craft that was left standing on the pad goes back to the hangar; its parts are refunded
               let back = 0;
@@ -1889,7 +1927,11 @@ export function createFlightScreen(app) {
           base = JSON.stringify(w.toJSON());
         } catch (err) { console.warn('[flight] saved flights could not be restored:', err && err.message); w = null; }
       }
-      if (!w) w = new World({ ut: career.ut || 0 });
+      if (!w) {
+        w = new World({ ut: career.ut || 0 });
+        if (typeof career.pruneFlightLog === 'function') career.pruneFlightLog([]);      // a new world numbers its vessels from 1 again
+        if (Array.isArray(career.flags) && career.flags.length && Array.isArray(w.flags)) w.flags = career.flags.map(f => ({ ...f, dir: { ...f.dir } }));
+      }
       launchSnap = { career: JSON.stringify(career.toJSON()), craft: craft.toJSON(), crew: crew.slice(), paid: !!params.paid, ut: w.ut, base, site };
       w.launch(craft, { crew, site: siteArg });
     } else {
@@ -1915,6 +1957,7 @@ export function createFlightScreen(app) {
       world: w, scene: scene.far, nearScene: scene.near, view: scene, camera: scene.camera, cam, hud, ball, map: null, state, actions,
       setCameraMode(mode) { const m = cam.setMode(mode); return m; },
       get paused() { return paused; }, get mapOpen() { return mapOpen; }, get assist() { return assist; }, get assistKind() { return assistKind; },
+      persist: () => { try { return entered && !leaving ? persist() : false; } catch (err) { console.warn('[flight] save failed:', err && err.message); return false; } },
     };
     bindWorld(w);
     const v = active();
@@ -1935,16 +1978,33 @@ export function createFlightScreen(app) {
     try { if (sc && sc.prewarm) await sc.prewarm(app.renderer); } catch { /* the first frame compiles them instead */ }
   }
 
+  /**
+   * Write the flight as it stands into the program and save it. Leaving the screen does this; so do a hidden or
+   * closing tab (js/main.js), a recovery, and a timer in update(). Until this existed the flight reached the save only
+   * in exit(): closing the tab in flight left the launch paid for, no vessel, and its crew "On a mission" for good,
+   * and closing it on the recovery card left the recovered vessel in the save to be recovered again.
+   */
+  function persist() {
+    if (!world || career !== app.career) return false;
+    const keep = world.vessels.some(flyable);
+    const json = world.toJSON();
+    career.flightState = keep ? json : null;
+    // flags are not vessels: they are kept with the program, and the next world starts with them (enter)
+    career.flags = Array.isArray(json.flags) ? json.flags : [];
+    career.ut = Math.max(career.ut || 0, world.ut);
+    // Pips whose vessel is gone for good do not stay "assigned"
+    if (typeof career.reconcileCrew === 'function') career.reconcileCrew();
+    if (typeof career.pruneFlightLog === 'function') career.pruneFlightLog(world.vessels.filter(x => !x.dead).map(x => x.id));
+    sinceSave = 0;
+    return app.save(true);
+  }
+
   function exit() {
     entered = false;
     try {
       if (world && career === app.career) {
         if (world.warpIndex && world.setWarp) world.setWarp(0);
-        const keep = world.vessels.some(flyable);
-        career.flightState = keep ? world.toJSON() : null;
-        career.ut = Math.max(career.ut || 0, world.ut);
-        // Pips whose vessel is gone for good do not stay "assigned"
-        app.save(true);
+        persist();
       }
     } catch (err) { console.error('[flight] could not save the flight:', err); }
     if (unsub) { try { unsub(); } catch { /* ignore */ } unsub = null; }
@@ -1966,10 +2026,21 @@ export function createFlightScreen(app) {
     if (!entered || !world) return;
     applyInput(dt);
     if (!entered || !world) return;
+    // autosave once a minute of play, so a crashed browser costs a minute and not the flight
+    sinceSave += dt;
+    if (sinceSave > 60 && !paused && !leaving) { try { persist(); } catch (err) { sinceSave = 0; console.warn('[flight] autosave failed:', err && err.message); } }
     const utBefore = world.ut;
     let v = active();
     perf.begin('sim');
-    if (!paused) {
+    if (!paused && !briefing()) {
+      // A craft that can no longer be controlled (flat battery, no pilot) does not answer the player's throttle or
+      // staging; a program must not keep firing its engine either. "Land here" on a probe that ran flat threw it off
+      // the moon it was landing on.
+      if (assist && !assist.done) {
+        const av = assist.vessel || v;
+        if (av && !av.dead && av.controllable === false && !av.onRails) uncontrolled += dt; else uncontrolled = 0;
+        if (uncontrolled > 1.5) { uncontrolled = 0; av.ctrl.throttle = 0; dropAssist(assistName() + ' stopped: the craft has lost control (no power, or nobody at the controls).'); }
+      } else uncontrolled = 0;
       if (assist) {
         try { assist.update(dt); } catch (err) { console.warn('[flight] assist stopped:', err && err.message); assist.done = true; assist.failed = true; }
         callouts(assist, assistKind, v);

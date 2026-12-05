@@ -131,7 +131,9 @@ export function createInput(canvas, { win = window } = {}) {
       if (GAME_KEYS.has(code) || (e.ctrlKey && code.startsWith('Key')) || (e.altKey && (code.startsWith('Key') || code.startsWith('Digit')))) e.preventDefault();
     }
     if (e.key === 'Meta' || e.key === 'OS') return;
-    if (!e.repeat) {
+    // A key pressed with Cmd held is a shortcut, not a flight key: listeners still hear it (Cmd+Z in the assembly
+    // building), but it is not "down" for the game (Cmd+Z was full throttle, Cmd+X cut it, Cmd+M opened the map).
+    if (!e.repeat && !e.metaKey) {
       if (!keys.has(code)) edge.add(code);
       keys.add(code);
     }
