@@ -50,9 +50,9 @@ imports only from other kit files, and no two modules with the same top-level na
 
 ## Tests
 
-- `node --test tests/unit/kit_theme.test.js tests/unit/kit_globe.test.js tests/unit/kit_people.test.js`: themes
+- `node --test tests/unit/kit_*.test.js`: themes
   complete and readable, colours kept clear of look-alike palettes, no literal colours, every `--k-*` property and
-  word key known, globe projection and orbit maths against hand-worked values, the people generator repeatable.
+  word key known, globe projection and orbit maths against hand-worked values, the people generator repeatable, and one thumb-wheel notch giving one step however few pixels the screen reports.
 - `node tests/e2e/kit.mjs`: every screen under every theme: a picture compared with the baseline for this machine
   (`tests/e2e/kit_baselines/<platform>-dpr<N>/`, `KIT_UPDATE_BASELINES=1` to rewrite), the same controls in the same
   Tab order and the same results from the same input after a theme swap, WCAG AA contrast measured on the page,

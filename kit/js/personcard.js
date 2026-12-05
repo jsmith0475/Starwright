@@ -13,6 +13,7 @@ import { el, svg, clear } from './dom.js';
 import { t, onThemeChange } from './theme.js';
 import { hashString } from './rng.js';
 import { makePeople } from './people.js';
+import { wheelStepper } from './wheel.js';
 
 const PC_SHAPES = ['circle', 'square', 'hexagon'];
 
@@ -49,7 +50,7 @@ export function personCard(person) {
 }
 
 const PC_WHEEL_STEP = 40;   // px of horizontal wheel per person; a thumb wheel notch is about this much
-const PC_WHEEL_IDLE = 250;  // ms with no horizontal wheel before the leftover is dropped
+const PC_WHEEL_IDLE = 200;  // ms with no horizontal wheel before the next event counts as a new notch
 
 export function rosterScreen(root, opts = {}) {
   const people = makePeople(opts.seed != null ? opts.seed : 'roster', 24);
@@ -113,22 +114,12 @@ export function rosterScreen(root, opts = {}) {
   section.addEventListener('auxclick', e => { if (e.button === 3 || e.button === 4) e.preventDefault(); });
 
   // Horizontal wheel steps people; vertical wheel is left alone so the list scrolls as usual.
-  let acc = 0, lastWheel = 0;
+  const wheelStep = wheelStepper({ step: PC_WHEEL_STEP, idle: PC_WHEEL_IDLE });
   section.addEventListener('wheel', e => {
-    const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? 400 : 1;
-    let dx = e.deltaX * unit;
-    if (!dx && e.shiftKey) dx = e.deltaY * unit;
-    if (!dx || Math.abs(dx) < Math.abs(e.deltaY * unit) && !e.shiftKey) return;
+    const d = wheelStep(e);
+    if (d === null) return;
     e.preventDefault();
-    const now = e.timeStamp || Date.now();
-    if (now - lastWheel > PC_WHEEL_IDLE || Math.sign(dx) !== Math.sign(acc)) acc = 0;
-    lastWheel = now;
-    acc += dx;
-    if (Math.abs(acc) >= PC_WHEEL_STEP) {   // at most one person per wheel event, so a big notch is still one step
-      const d = Math.sign(acc);
-      acc = 0;
-      select(current + d);
-    }
+    if (d) select(current + d);
   }, { passive: false });
 
   renderWords();

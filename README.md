@@ -659,7 +659,7 @@ media/               trailer, clips and screenshots for this page
 The unit tests need Node 20 or newer and nothing else:
 
 ```sh
-npm test            # 620 tests, including scripted flights flown by the autopilot
+npm test            # 625 tests, including scripted flights flown by the autopilot
 npm run verify      # the independent physics verification, 2,118 checks, 10 to 15 minutes
 ```
 

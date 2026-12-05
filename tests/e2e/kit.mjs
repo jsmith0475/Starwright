@@ -310,7 +310,17 @@ try {
 
       // per-screen keys, Cmd chords, mouse buttons 3/4, wheels and drag
       await open(screen, th);
-      const box = async sel => { const r = await page.locator(sel).first().boundingBox(); return { x: r.x + r.width / 2, y: r.y + Math.min(r.height / 2, 60) }; };
+      // aim inside the part of the element that is actually visible: a list taller than its scrolling panel
+      // (Daylight's roomier rows) can be scrolled so that its own box starts above the panel
+      const box = sel => ev(page, s0 => {
+        const n = document.querySelector(s0); let r = n.getBoundingClientRect();
+        let top = r.top, bottom = r.bottom, left = r.left, right = r.right;
+        for (let p = n.parentElement; p; p = p.parentElement) {
+          const cs = getComputedStyle(p);
+          if (/(auto|scroll|hidden)/.test(cs.overflow + cs.overflowY)) { const q = p.getBoundingClientRect(); top = Math.max(top, q.top); bottom = Math.min(bottom, q.bottom); left = Math.max(left, q.left); right = Math.min(right, q.right); }
+        }
+        return { x: (left + right) / 2, y: top + Math.min((bottom - top) / 2, 60) };
+      }, sel);
       const hwheel = async (sel, dxs) => { const p = await box(sel); await page.mouse.move(p.x, p.y); for (const dx of dxs) { await page.mouse.wheel(dx, 0); await page.waitForTimeout(300); } };
       if (screen === 'console') {
         const sel = () => ev(page, () => window.__kit.current.state().selected);
@@ -360,6 +370,9 @@ try {
         ok(w1 === 'dep-8' && w2 === 'dep-7', `${th} / console: the thumb wheel steps one departure per 40px notch (${w1}, ${w2})`);
         await hwheel('.k-dep-list', [120]);
         ok(await sel() === 'dep-8', `${th} / console: one large thumb-wheel notch is still one step`);
+        await hwheel('.k-dep-list', [-12, -12]);
+        ok(await sel() === 'dep-6', `${th} / console: small notches (as a retina screen reports them) still step one each`);
+        await ev(page, () => window.__kit.current.select('dep-8'));
         const p = await box('.k-dep-list'); await page.mouse.move(p.x, p.y); await page.mouse.wheel(0, 120); await page.waitForTimeout(100);
         ok(await sel() === 'dep-8', `${th} / console: the vertical wheel over the departures does not change the selection`);
       }

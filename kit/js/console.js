@@ -18,6 +18,7 @@ import { el, clear } from './dom.js';
 import { t, onThemeChange } from './theme.js';
 import { rng } from './rng.js';
 import { createMap, sampleMapData } from './mapview.js';
+import { wheelStepper } from './wheel.js';
 
 const CON_START = 6 * 60;           // the day opens at 06:00
 const CON_RATE = 2;                 // simulated minutes per real second while running
@@ -211,13 +212,12 @@ export function consoleScreen(root, opts = {}) {
   };
   const onAux = e => { if (e.button === 3) { e.preventDefault(); select(current - 1, true); } else if (e.button === 4) { e.preventDefault(); select(current + 1, true); } };
   const swallow = e => { if (e.button === 3 || e.button === 4) e.preventDefault(); };
-  let wheelAcc = 0, wheelTimer = 0;
+  const wheelStep = wheelStepper({ step: 40, idle: 200 });
   const onWheel = e => {
-    const dx = e.shiftKey && !e.deltaX ? e.deltaY : e.deltaX;
-    if (Math.abs(dx) <= Math.abs(e.deltaY) && !e.shiftKey) return;   // ordinary vertical scroll
+    const d = wheelStep(e);
+    if (d === null) return;   // ordinary vertical scroll
     e.preventDefault();
-    wheelAcc += dx; clearTimeout(wheelTimer); wheelTimer = setTimeout(() => { wheelAcc = 0; }, 250);
-    if (Math.abs(wheelAcc) >= 40) { select(current + Math.sign(wheelAcc), true); wheelAcc = 0; }
+    if (d) select(current + d, true);
   };
   // Keys work right after load (focus on <body>) and anywhere inside the console, but not inside other widgets.
   const onDocKey = e => { if (e.target === document.body || e.target === document.documentElement || screen.contains(e.target)) onKey(e); };
