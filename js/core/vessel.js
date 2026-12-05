@@ -8,6 +8,7 @@
 import { Vector3, Quaternion, Matrix4 } from '../lib/three.module.min.js';
 import { partDef, currentPartId, engineThrust, engineIsp, engineNow, PROP_MIX, G0, airRating } from './parts.js';
 import { Orbit } from './orbit.js';
+import { gravityFor } from './gravity.js';
 import { SYSTEM } from './bodies.js';
 import { BOULDERS, bouldersNear, boulderProbe, boulderAt } from './boulders.js';
 import { maneuverBasis } from './trajectory.js';
@@ -28,6 +29,7 @@ const TAU = Math.PI * 2;
 const _pcf = new Float64Array(6), _pcl = [];
 let _pcw = new Float64Array(0), _pcA = new Float64Array(0), _pcT = new Float64Array(0), _pcb = new Float64Array(0);
 const _pc1 = new Vector3(), _pc2 = new Vector3(), _pcq = new Quaternion();
+const _gp = new Vector3();      // a gravity model's perturbation acceleration (scratch)
 /** Solve the n x n system A x = b in place (b becomes x): Gaussian elimination with partial pivoting, for a handful of unknowns. */
 function solveDense(A, b, n) {
   for (let c = 0; c < n; c++) {
@@ -2904,7 +2906,7 @@ export class Vessel {
     }
     // --- open parachutes: each canopy is a second body on the end of its lines (after the clamp above: this is implicit)
     if (this._chuteOpen) {
-      if (rho > 1e-10 && this._chuteForces(dt, rho, ux, uy, uz, Fx, Fy, Fz, Tx, Ty, Tz, SW, ev)) {
+      if (rho > 1e-10 && this._chuteForces(dt, rho, ux, uy, uz, Fx, Fy, Fz, Tx, Ty, Tz, SW, ev, ut)) {
         Fx += _pcf[0]; Fy += _pcf[1]; Fz += _pcf[2]; Tx += _pcf[3]; Ty += _pcf[4]; Tz += _pcf[5];
       } else { this.chuteTension = 0; this.chuteLoad = 0; }
     }
@@ -2995,13 +2997,19 @@ export class Vessel {
     this.axialAccel = _a.y;                                  // what a liquid in the tanks feels along the stack, m/s²
     if (this.pump) this._stepPump(dt, ev);
     _a.applyQuaternion(q);
-    const gm = body.gm;
-    let k = -gm / (R * R * R) * 0.5 * dt;
+    // Gravity comes from the body's gravity model (js/core/gravity.js): the central pull as pos * centralFactor (the
+    // same arithmetic as -gm / R³), plus, for a model that perturbs, its extra acceleration at each half-kick's
+    // position and time (`pos` belongs to ut - dt before the drift and to ut after it).
+    const grav = gravityFor(body);
+    const gm = grav.gm(body);
+    let k = grav.centralFactor(body, R) * 0.5 * dt;
     vel.x += pos.x * k + _a.x * 0.5 * dt; vel.y += pos.y * k + _a.y * 0.5 * dt; vel.z += pos.z * k + _a.z * 0.5 * dt;
+    if (grav.perturbs) vel.addScaledVector(grav.perturbation(body, pos, ut - dt, _gp), 0.5 * dt);
     pos.x += vel.x * dt; pos.y += vel.y * dt; pos.z += vel.z * dt;
     const R2 = pos.length();
-    k = -gm / (R2 * R2 * R2) * 0.5 * dt;
+    k = grav.centralFactor(body, R2) * 0.5 * dt;
     vel.x += pos.x * k + _a.x * 0.5 * dt; vel.y += pos.y * k + _a.y * 0.5 * dt; vel.z += pos.z * k + _a.z * 0.5 * dt;
+    if (grav.perturbs) vel.addScaledVector(grav.perturbation(body, pos, ut, _gp), 0.5 * dt);
 
     // maneuver-node bookkeeping: subtract the dv the engines delivered
     if ((thrFx || thrFy || thrFz) && this.nodes.length) {
@@ -3131,7 +3139,7 @@ export class Vessel {
    * The tension is solved for all canopies together, implicit in the speed along each line (a canopy can stop a light
    * craft in less than a step). → true, with the summed force and torque about the centre of mass in `_cf` (body frame).
    */
-  _chuteForces(dt, rho, ux, uy, uz, Fx, Fy, Fz, Tx, Ty, Tz, SW, ev) {
+  _chuteForces(dt, rho, ux, uy, uz, Fx, Fy, Fz, Tx, Ty, Tz, SW, ev, ut) {
     const list = _pcl; list.length = 0;
     for (const p of this._chutes) if (p.deployed === 'drogue' || p.deployed === 'semi' || p.deployed === 'full') list.push(p);
     const n = list.length;
@@ -3141,7 +3149,11 @@ export class Vessel {
     const iM = 1 / m, iIx = 1 / I.x, iIy = 1 / I.y, iIz = 1 / I.z;
     _pcq.copy(q).invert();
     const R = this.pos.length();
-    _pc1.copy(this.pos).multiplyScalar(-this.body.gm / (R * R * R)).applyQuaternion(_pcq);
+    // gravity (the body's gravity model, see _stepFlight), at the start of the step (time ut - dt), into the body frame
+    const grav = gravityFor(this.body);
+    _pc1.copy(this.pos).multiplyScalar(grav.centralFactor(this.body, R));
+    if (grav.perturbs) _pc1.add(grav.perturbation(this.body, this.pos, ut - dt, _gp));
+    _pc1.applyQuaternion(_pcq);
     // what the craft does without its parachutes: linear and angular acceleration (body frame)
     const a0x = _pc1.x + Fx * iM, a0y = _pc1.y + Fy * iM, a0z = _pc1.z + Fz * iM;
     const al0x = Tx * iIx, al0y = Ty * iIy, al0z = Tz * iIz;
@@ -3414,7 +3426,7 @@ export class Vessel {
     const nx = nL.x, ny = nL.y, nz = nL.z, upx = upL.x, upy = upL.y, upz = upL.z;
     // distance of the CoM from the ground plane (through the surface point under the CoM, with the terrain normal)
     const d0 = (alt - g.floor) * _up.dot(g.n);
-    const gLoc = body.gm / (R * R);
+    const gLoc = gravityFor(body).gm(body) / (R * R);      // local gravity, m/s²
     const pts = this._pts, list = this._list;
     // --- relief under each hull point (round 3). The ground plane above goes through the terrain under the CoM; a point
     // a metre or two from it stands on its own ground, which on rough or sloping terrain is tens of centimetres off that
@@ -4122,7 +4134,7 @@ export class Vessel {
     }
     _qi.copy(s.qRel).invert();
     _ul.copy(s.dir).applyQuaternion(_qi);
-    const g = body.gm / (R * R);
+    const g = gravityFor(body).gm(body) / (R * R);
     const lift = thrust * _ul.y;
     if (thrust > 0 && lift > this.mass * g) { this._release(ut, ev); return; }
     if (s.held) return;      // hanging in the tower's arms: nothing but its own engines moves it
