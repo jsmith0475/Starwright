@@ -974,6 +974,12 @@ export function createFlightScreen(app) {
       if (!antenna) return { ok: false, why: 'No antenna aboard' };
       const e = v.resources && v.resources.elec;
       if (!e || e.amount < 5) return { ok: false, why: 'Not enough charge (5 EC needed)' };
+      // the link: the distance home against the better of the vessel's own dish and the Tracking Station's reach
+      // (the range was shown on the parts and sold as an upgrade, and never checked)
+      if (world && typeof world.homeDistance === 'function') {
+        const dist = world.homeDistance(v), reach = Math.max(v.commRange || 0, world.commGroundRange || 0);
+        if (dist > reach) return { ok: false, range: true, why: `Out of range: ${fmt.dist(dist)} from ${SYSTEM.home.name}, heard to ${fmt.dist(reach)}. Carry a bigger dish or upgrade the Tracking Station` };
+      }
       return { ok: true, why: '' };
     },
     transmit(rec) {

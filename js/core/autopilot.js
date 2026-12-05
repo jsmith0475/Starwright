@@ -719,7 +719,11 @@ export function hoverslamLanding(world, vessel = world.active, opts = {}) {
             break;
           }
         }
-        if (v.airspeed < 6 || v.radarAlt < o.stopAlt * 0.5) { c.phase = 'final'; c.note(`final descent from ${v.radarAlt.toFixed(0)} m`); }
+        // Slow enough to go straight down: 6 m/s where gravity is the Pell's or more, less where it is weaker. On a
+        // comet 6 m/s is a fair share of orbital speed and the lean of a hover cannot stop it: the lander was carried
+        // across rising ground and struck it at 4.6 m/s (Wend, from a 3 km orbit).
+        const gHere = body.gm / v.pos.lengthSq(), slow = clamp(6 * Math.sqrt(gHere / 1.6), 1, 6);
+        if (v.airspeed < slow || v.radarAlt < o.stopAlt * 0.5) { c.phase = 'final'; c.note(`final descent from ${v.radarAlt.toFixed(0)} m`); }
         break;
       }
       case 'final': {
