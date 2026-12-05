@@ -3,8 +3,7 @@
 import { Vector3, Quaternion, Matrix4 } from '../lib/three.module.min.js';
 import { SYSTEM } from './bodies.js';
 import { Orbit } from './orbit.js';
-import { checkSoiTransition } from './trajectory.js';
-import { CONIC_TRAJECTORY } from './trajectory_provider.js';
+import { predictPatches, checkSoiTransition, toParentFrame, toChildFrame } from './trajectory.js';
 import { Vessel, TUNING, surfaceAt } from './vessel.js';
 import { Craft } from './craft.js';
 import { stepTower } from './tower.js';
@@ -63,9 +62,8 @@ export function railMinAltitude(body, i) {
 }
 
 export class World {
-  constructor({ ut = 0, trajectory = CONIC_TRAJECTORY } = {}) {
+  constructor({ ut = 0 } = {}) {
     this.ut = ut;
-    this.trajectory = trajectory;   // how rails vessels are predicted and moved (trajectory_provider.js)
     this.vessels = [];
     this.active = null;
     this.warpIndex = 0;
@@ -817,37 +815,45 @@ export class World {
     if (v.structure) v.structure.rest(1);      // coasting on rails: nothing is loaded, and nothing stays bent
   }
   _leaveRails(v) {
-    if (v.orbit) { this.trajectory.stateAt(v, this.ut, v.pos, v.vel); }
+    if (v.orbit) { v.orbit._state(this.ut, v.pos, v.vel); }
     v.onRails = false;
     v._patch = null;
     v._stamp++;
   }
 
-  _predict(v, t0) { return this.trajectory.predict(v, t0); }
+  _predict(v, t0) {
+    const p = predictPatches(v.orbit, v.body, t0, 1)[0];
+    // a patch that nothing ends has only been searched for encounters up to `searchedUntil` (one revolution of
+    // a closed orbit): the prediction is good until then, and is made again from there
+    let validUntil = Infinity;
+    if (!p.endType && p.searchedUntil < Infinity) validUntil = Math.max(p.searchedUntil, t0 + 1e-3);
+    return { tEnd: p.tEnd, endType: p.endType, nextBody: p.nextBody, validUntil };
+  }
 
   /** Move a rails vessel to time t, crossing SOI boundaries. Returns 'atmo' | 'impact' if it ran into one, else null. */
   _railsAdvance(v, t) {
     for (let guard = 0; guard < 40; guard++) {
-      const p = v._patch || (v._patch = this.trajectory.predict(v, Math.min(this.ut, t)));
+      const p = v._patch || (v._patch = this._predict(v, Math.min(this.ut, t)));
       if (p.endType && p.tEnd <= t) {
         if (p.endType === 'exit' || p.endType === 'enter') {
-          const nx = this.trajectory.crossing(v, p);
+          const s = v.orbit.stateAt(p.tEnd);
+          const nx = p.endType === 'exit' ? toParentFrame(v.body, s.r, s.v, p.tEnd) : toChildFrame(p.nextBody, s.r, s.v, p.tEnd);
           const from = v.body;
           v.body = nx.body;
-          v.orbit = nx.orbit;
-          v._patch = this.trajectory.predict(v, p.tEnd);
+          v.orbit = Orbit.fromState(nx.pos, nx.vel, nx.body.gm, p.tEnd);
+          v._patch = this._predict(v, p.tEnd);
           v.pos.copy(nx.pos); v.vel.copy(nx.vel);
           this._ev.push({ type: 'soi', vessel: v, from, to: nx.body });
           continue;
         }
-        this.trajectory.stateAt(v, p.tEnd, v.pos, v.vel);
+        v.orbit._state(p.tEnd, v.pos, v.vel);
         v._stamp++;
         return p.endType;
       }
-      if (!p.endType && p.validUntil <= t) { v._patch = this.trajectory.predict(v, p.validUntil); continue; }
+      if (!p.endType && p.validUntil <= t) { v._patch = this._predict(v, p.validUntil); continue; }
       break;
     }
-    this.trajectory.stateAt(v, t, v.pos, v.vel);
+    v.orbit._state(t, v.pos, v.vel);
     v._stamp++;
     return null;
   }
@@ -943,7 +949,7 @@ export class World {
     for (let guard = 0; guard < 200; guard++) {
       let chunkEnd = target, event = null;
       if (a && !a.landed) {
-        const p = a._patch || (a._patch = this.trajectory.predict(a, this.ut));
+        const p = a._patch || (a._patch = this._predict(a, this.ut));
         if (p.endType === 'atmo' || p.endType === 'impact') {
           const lim = p.tEnd - (p.endType === 'atmo' ? ATMO_MARGIN : IMPACT_MARGIN);
           if (lim <= this.ut + 1e-6) {

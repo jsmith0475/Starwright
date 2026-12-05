@@ -59,11 +59,11 @@ async function open(url = '', { width = 960, height = 600, dpr = 1 } = {}) {
   page.setDefaultTimeout(600000);
   page.on('console', m => { if (m.type() === 'error') problems.push('console error: ' + m.text()); });
   page.on('pageerror', e => problems.push('page error: ' + (e.stack || e.message)));
-  // OLD_RUNWAY=1: mutation check. Serves systemdata.js with the runway record round 3 found (650 m west of the drawn
+  // OLD_RUNWAY=1: mutation check. Serves bodies.js with the runway record round 3 found (650 m west of the drawn
   // strip); the runway section must then fail for the demo's aeroplane. Nothing on disk is changed.
-  if (process.env.OLD_RUNWAY) await page.route('**/js/core/systemdata.js', async route => {
-    const src = fs.readFileSync(path.join(ROOT, 'js/core/systemdata.js'), 'utf8');
-    const out = src.replace("runway: { east: -950, north: -850, heading: 90, length: 2000, width: 56, name: 'Flight Center Runway', startEast: -850,", "runway: { east: -1500, north: -850, heading: 90, length: 1600, width: 60, name: 'Flight Center Runway', startEast: -1500,");
+  if (process.env.OLD_RUNWAY) await page.route('**/js/core/bodies.js', async route => {
+    const src = fs.readFileSync(path.join(ROOT, 'js/core/bodies.js'), 'utf8');
+    const out = src.replace("site(-950, -850, { heading: 90, length: 2000, width: 56,", "site(-1500, -850, { heading: 90, length: 1600, width: 60,").replace("runway.start = site(-850, -850,", "runway.start = site(-1500, -850,");
     if (out === src) problems.push('OLD_RUNWAY: the mutation did not apply');
     await route.fulfill({ status: 200, contentType: 'text/javascript; charset=utf-8', body: out });
   });
