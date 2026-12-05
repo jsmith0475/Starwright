@@ -1,0 +1,42 @@
+// Screen kit theme "Daylight": a test theme that changes everything a theme may change, to prove the kit carries a
+// whole new look and new wording without touching layout or behaviour. Paper ground, ink text, serif headings,
+// rounded frames with a left rule, small capitals for labels, dashed globe. Not meant as a game's look.
+export default {
+  id: 'daylight',
+  name: 'Daylight (test theme)',
+  color: {
+    bg: '#f3efe6', surface: '#fbf9f4', surfaceRaised: '#ebe5d8', line: '#7d7466', lineFaint: '#d8d0c0',
+    text: '#1d1a15', textDim: '#575046', accent: '#2c4a9a', onAccent: '#ffffff',
+    ok: '#1d6e36', warn: '#7d5200', alert: '#a81d38', info: '#4a3a8c', focus: '#9b2f9b',
+    globeLine: '#857b6c', globeLimb: '#2a261f', globeFill: '#f8f5ee', orbit: '#2c4a9a',
+  },
+  font: {
+    body: 'Georgia, "Iowan Old Style", "DejaVu Serif", serif',
+    display: '"Iowan Old Style", Georgia, "DejaVu Serif", serif',
+    mono: '"Courier New", "DejaVu Sans Mono", monospace',
+    size: 15, scale: 1.25, weightBody: 400, weightDisplay: 700, labelCase: 'small-caps', labelTracking: 0.04,
+  },
+  line: { hair: 1, thin: 1.5, bold: 3, dash: [6, 4] },
+  shape: { radius: 10, corner: 'round', panelBorder: 'left', density: 'roomy' },
+  motion: { fast: 0, slow: 0, easing: 'linear' },
+  globe: { graticule: 30, style: 'dashed', fill: false },
+  wording: {
+    'console.title': 'Traffic desk', 'console.clock': 'Clock', 'console.schedule': 'Timetable', 'console.sites': 'Pads',
+    'console.map': 'Chart', 'console.log': 'Notes', 'console.detail': 'Selected', 'console.hold': 'Pause', 'console.release': 'Resume',
+    'console.next': 'Down', 'console.prev': 'Up', 'console.zoomIn': 'Closer', 'console.zoomOut': 'Further',
+    'console.help': 'Shortcuts', 'console.theme': 'Look', 'console.empty': 'Pick a row',
+    'sched.vehicle': 'Craft', 'sched.site': 'Pad', 'sched.window': 'Slot', 'sched.status': 'State', 'sched.berths': 'Places',
+    'status.ready': 'Go', 'status.hold': 'Paused', 'status.flying': 'Away', 'status.done': 'Docked', 'status.scrubbed': 'Cancelled',
+    'file.ref': 'Number', 'file.source': 'Sender', 'file.release': 'Audience', 'file.date': 'Written', 'file.pages': '{n} / {total}',
+    'file.open': 'Read', 'file.close': 'Done',
+    'file.prev': 'Turn back', 'file.next': 'Turn over', 'file.list': 'Papers',
+    'release.open': 'Everyone', 'release.staff': 'Crew', 'release.restricted': 'Named readers',
+    'person.title': 'Traveller', 'person.age': 'Years', 'person.trade': 'Work', 'person.home': 'From', 'person.household': 'Family',
+    'person.berth': 'Place', 'person.notes': 'Remarks', 'person.prev': 'Back', 'person.next': 'Forward', 'person.unassigned': 'Waiting',
+    'person.list': 'Travellers',
+    'map.title': 'Chart', 'map.sites': 'Pads', 'map.orbits': 'Paths', 'map.reset': 'Centre', 'map.lat': 'N/S', 'map.lon': 'E/W',
+    'lines.title': 'Rules and marks',
+    'lines.less': 'Lower', 'lines.more': 'Raise',
+    'gallery.title': 'Kit sampler', 'gallery.screens': 'Pages', 'gallery.fiction': 'Invented sample data',
+  },
+};

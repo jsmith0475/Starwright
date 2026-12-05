@@ -1,0 +1,21 @@
+/* Screen kit: globe map widget layout (kit/js/mapview.js). Only --k-* custom properties; no literal colours.
+   .k-map-screen   full-size framed panel from mapScreen(); .k-map-body its body, which the map fills
+   .k-map          widget root: toolbar row over the canvas stage
+   .k-map-bar      buttons (.k-map-btn) and the view readout (.k-map-readout, pushed right)
+   .k-map-stage    sized box the canvas fills (the canvas sizes its backing store from this box) */
+
+.k-map-screen { height: 100%; min-height: 320px; }
+.k-map-body { display: flex; flex-direction: column; padding: 0; overflow: hidden; }
+
+.k-map { display: flex; flex-direction: column; flex: 1; min-height: 0; min-width: 0; height: 100%; }
+.k-map-bar { display: flex; align-items: center; flex-wrap: wrap; gap: calc(var(--k-pad) * 0.5);
+  padding: calc(var(--k-pad) * 0.5) var(--k-pad); border-bottom: var(--k-hair) solid var(--k-line-faint); }
+.k-map-btn { min-width: calc(var(--k-size) * 2.2); line-height: 1.2; }
+.k-map-readout { margin-left: auto; display: flex; align-items: baseline; gap: calc(var(--k-pad) * 0.5); color: var(--k-text); }
+.k-map-readout .k-value + .k-label { margin-left: var(--k-pad); }
+
+.k-map-stage { position: relative; flex: 1; min-height: 200px; background: var(--k-bg); }
+.k-map-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block;
+  cursor: grab; touch-action: none; user-select: none; }
+.k-map-canvas:active { cursor: grabbing; }
+.k-root .k-map-canvas:focus-visible { outline-offset: calc(var(--k-bold) * -1); }

@@ -1,0 +1,109 @@
+{
+  "about": "Hashes of protected third-party terms kept out of this MIT repository. See tests/unit/content_fence.test.js.",
+  "terms": [
+    {
+      "words": 2,
+      "hash": "0a8460f165def57c439cf5d1b4a55c063494034ac91e63319cee134170729592"
+    },
+    {
+      "words": 2,
+      "hash": "15ca8b62e8872e1fe695011ab0fd859dcf88a170465b71f8a31b7a59bc74af88"
+    },
+    {
+      "words": 3,
+      "hash": "17f0797746cf86258173dfc7fdd013090ae1a4e00cb62b174e10fac6c15619e1"
+    },
+    {
+      "words": 1,
+      "hash": "1fe9fbd895cc6e6e6bca5ca291355383b07abc71281e5e2d7e125d95f4d1a0ca"
+    },
+    {
+      "words": 2,
+      "hash": "268a17bdfc0ecfeef6b06050b8a8d7bf3697354d2cb5d5db3cd19940e3f8fce8"
+    },
+    {
+      "words": 1,
+      "hash": "2cff0179528f6bbe325b9f80f4673d14737f4b88343fe472b41e908c82ce7fc3"
+    },
+    {
+      "words": 1,
+      "hash": "3b9e1b8c35ebb078373fa14ad48b151fe24acacf79db5302c5c50b804195e59a"
+    },
+    {
+      "words": 1,
+      "hash": "4dec482d4d51e23d9cc43ffa6bcaf2f2b9fd99b9a0b01f0f9226011b1a1c5401"
+    },
+    {
+      "words": 1,
+      "hash": "4e2e8c43524accf1c18cdf1aac9c383eb760da99340f89d567564391a8fdd3f8"
+    },
+    {
+      "words": 1,
+      "hash": "4e39d9c31c6db5ac8f7159d7a1739ec89c9a85cd729930c78b1ff2be2a0c899c"
+    },
+    {
+      "words": 1,
+      "hash": "5258851142a85f2615a0e3350ad1c90e34022c5d5a2bb3174a369b6f72166dcf"
+    },
+    {
+      "words": 1,
+      "hash": "6a3c04cd542c3c1bcb260f893e8cb7da7342c3679bf315c1fbff0c043e4d3ab2"
+    },
+    {
+      "words": 1,
+      "hash": "6c9ae0a91223f8bcdc444ff2686f17bccf494510cacbaa4776736803e51ee363"
+    },
+    {
+      "words": 1,
+      "hash": "77052c7f027591e5a7caae67983b44509469df65218388892fb27ef5d5e0a787"
+    },
+    {
+      "words": 2,
+      "hash": "883ee56199ded861a00859a6c23075ee5669f4ed84ec5a0964764a65731836fe"
+    },
+    {
+      "words": 2,
+      "hash": "8e1d0180b9026eb2ad635c0b34a1806a828a2d910647786228122e91c524a0ad"
+    },
+    {
+      "words": 2,
+      "hash": "adc4d50a206a24ceeef2b846c62a531b8ab512e14054d1f15d371b1d6faea317"
+    },
+    {
+      "words": 2,
+      "hash": "bc22cc4f4cda53a1ab604f79cbd616c4e7c3a91228d9ca03512d684e1916ea3f"
+    },
+    {
+      "words": 1,
+      "hash": "bdf03daabe9cb8cf7b018f0747d8f05fbdfb45df43d798c5b3e96f551fc35a83"
+    },
+    {
+      "words": 2,
+      "hash": "be57a0ab2b2a92d9832ed239a9b919c99faeb3d043817cb1fd6fa4df082b4c0d"
+    },
+    {
+      "words": 3,
+      "hash": "c3d71c410b4727441d53426f210505d2d3456279d3ef2064c8e1faf284c48e98"
+    },
+    {
+      "words": 3,
+      "hash": "da7cfef4edde732966bda9c1b34c1c7b928bc2e270153f70b39c6cdc9d7cda51"
+    },
+    {
+      "words": 2,
+      "hash": "dce69383fb9a6ea723248846425947f2870d6f2e0856936593b234a3e148d422"
+    },
+    {
+      "words": 2,
+      "hash": "de0d666e20d81fd26b7d7835133febc77e1f8f90742de9b7a916c0d3818775c9"
+    },
+    {
+      "words": 2,
+      "hash": "e59d0fa4dc64e2f86661986fc72422ee155b8475f1cbbfc5b704a45612bfdb95"
+    },
+    {
+      "words": 1,
+      "hash": "f5e9f5f82c940a9328e7b7bfcb265e5e091ad3c02286ddee8128baf5fa1bd0c0"
+    }
+  ]
+}

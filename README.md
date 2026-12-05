@@ -659,7 +659,7 @@ media/               trailer, clips and screenshots for this page
 The unit tests need Node 20 or newer and nothing else:
 
 ```sh
-npm test            # 581 tests, including scripted flights flown by the autopilot
+npm test            # 620 tests, including scripted flights flown by the autopilot
 npm run verify      # the independent physics verification, 2,118 checks, 10 to 15 minutes
 ```
 
@@ -667,6 +667,10 @@ The browser suites in `tests/e2e/` drive the real game in Chromium and need
 [Playwright](https://playwright.dev/). Run them one at a time, for example
 `node tests/e2e/flight.mjs`. [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) describes the modules
 and the conventions.
+
+The `kit/` folder is a separate, themable screen kit for a later game, not part of Starwright's own
+screens yet; [kit/README.md](kit/README.md) explains it. `tests/unit/content_fence.test.js` keeps
+protected third-party names out of this repository.
 
 ## Where it stands
 
