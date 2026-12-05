@@ -220,6 +220,14 @@ fixed rails. That is why orbits are exact at any time warp. The verification sui
 contains an independent n-body integrator and measures how far the two models differ, so the
 reference to test against exists.
 
+**Built so far (phase 1 of 3, December 2026).** The n-body core exists but is not yet wired into
+flight: a fixed-step symplectic integrator, self-consistent starting states (moon periods now
+count the moon's own mass), an ephemeris baker and table reader, and a second, independent
+reference written by a different agent. The real Solar System, started from JPL Horizons, stays
+within 2e-5 rad of Horizons over ten years. See [NBODY.md](NBODY.md) and section 8 of
+[PHYSICS_VERIFICATION.md](PHYSICS_VERIFICATION.md). Next: the map overlay of the true path and
+the switch that hands the bodies' positions to the game (engine-seams pull request 55 first).
+
 **Building it.** An integrator that stays accurate and fast under high time warp, a map that
 can draw paths that are not conic sections, and a planner that still helps you. It must stay
 optional, because the simple model is easier to learn and is what the tutorials teach.

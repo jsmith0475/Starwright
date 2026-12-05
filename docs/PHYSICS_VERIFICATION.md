@@ -444,3 +444,42 @@ For someone who knows Kerbal Space Program or similar games:
   planet, and a ship let go on the surface is on the orbit its surface velocity implies.
 - **Physics warp is trustworthy for coasting.** Energy is conserved to centimetres of semi-major axis over ten
   orbits at 4x; only the phase slips, by about 1.5 m.
+
+## 8. The n-body core (verification group 6)
+
+The n-body core in `js/core/nbody/` (design note: [NBODY.md](NBODY.md)) is checked against
+`tests/verify/ref_nbody.mjs`, a second implementation written by a different agent from the same short spec, without
+either reading the other's code. The game steps with fixed-step Yoshida compositions; the reference with an adaptive
+15th-order Gauss-Radau integrator (Everhart 1985; Rein and Spiegel 2015; step control of Pham, Rein and Spiegel 2024).
+The real Solar System is also checked against NASA/JPL Horizons (DE441 states, DE440 masses), fetched on
+5 December 2026 into `tests/verify/fixtures/horizons_ss_2026.json`. Every tolerance was set before its check first ran.
+Cloud run, full mode, 5 December 2026: 43 passed, 1 failed, 25 informational rows, 56 s.
+
+| Check (full mode) | Tolerance | Measured |
+| --- | --- | --- |
+| Starting states (C1), game vs reference, relative to parent | 1 cm, 1e-8 m/s | 0.5 mm, 8e-12 m/s |
+| C1 period change vs rails, game vs reference | 1e-12 | 2e-16 |
+| Whole system, 1 year, game (h = 360 s) vs reference: moons / planets | 20 m / 0.1 m | 5.35 m / 7.8 mm |
+| Energy / angular momentum, 100 years, h = 720 s | 1e-12 / 1e-13 | 6.1e-14 / 3.0e-16 |
+| Barycentre drift, 100 years | 1 m | 5.7e-7 m |
+| Measured order by step halving: leapfrog, yoshida4, 6, 8 | nominal +-0.3 | 2.00, 4.00, 5.98, 7.89 |
+| Whole system 1 year forward and back, worst body | 1 m | **1.03 m, FAILS** (see NBODY.md: round-off, decision pending) |
+| L4 and L5 hold for 50 periods (Verda-Pell, mass ratio 0.0176) | 1e-3 separations | 1.2e-13 |
+| A particle 1e-6 off L1 leaves within 5 periods | yes | after 0.60 periods |
+| Jacobi constant at L4 | 1e-9 | 9e-16 |
+| Baked table read between samples vs reference, 10 days: moons / planets | 0.5 m / 5 cm | 0.15 m / 0.6 mm |
+| Interpolation alone (table vs the same integrator run straight) | 5 cm | 1.8 cm |
+| Recoil: Verda-to-Pell transfer arrives without impact (group 5b shows it hits without recoil) | yes | periapsis 184 km |
+| Closest approach to Pell, game vs reference | 100 m, 1 s | 0.4 m, 0.0007 s |
+| Real Solar System, 10 years, game vs reference | 1 km | 0.08 m |
+| Real Solar System vs Horizons, worst planet, error over distance from the Sun, 1 year / 10 years | 2e-6 / 2e-5 rad | 8.8e-7 (Venus) / 9.2e-6 (Mercury) |
+| Moon about Earth vs Horizons, 1 year | 1e-3 rad | 3.8e-5 rad |
+
+Informational: worst planet against Horizons after 25, 50 and 100 years is 4.8e-5, 2.0e-4 (Mercury) and 8.4e-5
+(Venus) rad; the Moon about Earth is off by 26 km after 2 years, 178 km after 10 and 1,682 km after 100. The model is
+point-mass Newtonian gravity; [NBODY.md](NBODY.md) lists what it leaves out.
+
+One finding about the older reference: `ref.mjs`'s Gragg-Bulirsch-Stoer integrator judges its step error against the
+size of the coordinates, so a moon integrated in star-centred coordinates moves by metres between tolerance settings
+and by hundreds of metres when the frame is shifted. Group 5 integrates moons relative to their planet and is not
+affected; group 6 does not use that integrator.
