@@ -92,8 +92,8 @@ was measured against the flights: within 150 m on Dray, within 700 m on Pell, wi
 **At the hover (the choice).** `findSite` tests up to 600 spots on a fixed spiral out to 400 m, or
 less if the propellant is short: crossing may use a tenth of what is left. It takes the fit spot
 that is nearest, counting flatter ground as nearer. If nothing within 400 m is fit and the
-propellant allows, it looks once more out to 1,200 m. The spiral is fixed, so the same situation
-always gives the same answer.
+propellant allows, it looks once more out to 1,200 m, and if that finds nothing either, out to
+3,600 m. The spiral is fixed, so the same situation always gives the same answer.
 
 **The crossing.** A hovering engine leaned by an angle θ pushes sideways with `g × tan θ` and no
 more, so on a small world the lander can only cross slowly. It leans up to 17 degrees (29 where
@@ -101,6 +101,26 @@ gravity is under 0.5 m/s²), holds its height above the highest ground on the wa
 crossing up if what is left in the tanks would not see it there and down. It is over the spot when
 it is within 0.8 m and stopped, and it then descends as the old program did: upright, drift killed,
 committed at 5 m.
+
+**Hillsides on the way.** Five times a second it reads the ground along the line to the spot, as
+far ahead as it needs to stop, and a hover height to either side of the first stretch. It flies no
+faster towards ground that stands above its feet than it can stop short of, so on a slope it climbs
+first and the way opens as it rises. A long climb goes at up to 6 m/s, at a speed gravity alone
+would stop in a quarter of what is left of it. A foot that brushes the ground during the crossing
+does not shut the engine down; only a touchdown over the chosen spot does. And while the lander
+is still lying more than 45 degrees over, as it is when the braking burn ends, the engine gives no
+more than would push it sideways as hard as the crossing's own lean does: it comes upright first.
+
+This was added after a fault on Nym (gravity 0.2 m/s², cliffs of 60 degrees and more). The first
+version looked at six points ahead and flew on at its cruising speed whatever it saw. Where the
+chosen ground was 660 m up a 62 degree slope, it climbed at 2 m/s while flying into the hillside at
+5 m/s. The first foot to touch shut the engine down, and the lander skipped and tumbled along the
+slope for twenty minutes. Where nothing within 1,200 m was fit, it set down on a 38 degree slope
+and slid 1.7 km downhill. Of 32 landings from a 15 km orbit flown without the wait in orbit, 9
+skipped, fell or were lost. With the changes all 32 stand after a single touchdown. The running
+game then showed one more thing the node flights had not: started from a hover beside the cliff
+while lying over towards it, the lander was thrown into the hillside at 7 to 9 m/s by the engine
+holding its height as it turned. That is the reason for the last rule above.
 
 ## Keeping clear of the ground on the way down
 
@@ -175,7 +195,7 @@ Run `node tests/verify/run.mjs --only 12` for the independent checks and
   better ground. If a whole orbit passes over nothing it likes, it goes down to look closer and
   warns you.
 - **After a pull-up it is somewhere it did not plan to be.** It looks round again from there, out to
-  1,200 m if it can. On a mountainside that may still find nothing, and it will say so.
+  3,600 m if it can. On a mountainside that may still find nothing, and it will say so.
 - **On the two smallest worlds (Nock and Wend) it touches down 2 to 3 m from the chosen spot**, not
   within 1 m. A hovering engine has almost nothing to lean with there. The footprint allows for it.
 - **Aeroplanes and worlds with air are untouched.** "Land here" is offered only where there is no

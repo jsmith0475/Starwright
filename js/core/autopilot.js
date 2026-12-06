@@ -481,6 +481,8 @@ export function hoverslamLanding(world, vessel = world.active, opts = {}) {
   // to lean with, so it leans further)
   const crossLean = g => (g < 0.5 ? 0.5 : 0.3);
   const crossAcc = g => 0.8 * g * Math.tan(crossLean(g));
+  // (and to climb or sink `rise` metres at the hover on the way there)
+  const climbCost = (rise, g) => 1.05 * g * (rise > 0 ? rise / Math.min(6, Math.max(Math.sqrt(20 * g), Math.sqrt(0.125 * g * rise))) : -rise / Math.min(3, Math.sqrt(10 * g)));
   const crossCost = (d, g) => { const a = crossAcc(g), t = 2 * Math.sqrt(d / a) + 6; return 1.05 * g * t + 2 * Math.min(o.cruiseSpeed, Math.sqrt(d * a)); };
   // Looks at the ground round the hover point and picks where to stand (see landingsite.js). Once per landing.
   const chooseSite = g => {
@@ -494,10 +496,16 @@ export function hoverslamLanding(world, vessel = world.active, opts = {}) {
     body.inertialToSurfaceDir(_b.copy(v.pos).normalize(), world.ut, _b);
     const here = _b.clone();
     let s = findSite(body, here, { radius, reach, limit, samples: Math.round(clamp(reach * 1.5, 120, 700)) });
-    // nothing fit close by: look three times as far, if the propellant set aside for this will take it there
-    if (!s.ok && reach >= o.reach && crossCost(3 * reach, g) <= 2 * o.siteBudget * dvHave) {
-      const far = findSite(body, here, { radius, reach: 3 * reach, limit, samples: 1800 });
-      if (far.ok) { s = far; reach *= 3; }
+    // Nothing fit close by: look three times as far, if the propellant set aside for this will take it there; and
+    // nine times as far if that finds nothing either. (Among the cliffs of Nym the least steep ground within 1.2 km
+    // of some hover points slopes 13° to 30°, and a lander set down on that slid and tumbled downhill for half an
+    // hour. There was level ground 1.4 to 2 km off every one of them.)
+    if (!s.ok && reach >= o.reach) {
+      for (const [k, share, samples] of [[3, 2, 1800], [9, 3, 3000]]) {
+        if (crossCost(k * reach, g) > share * o.siteBudget * dvHave) break;
+        const far = findSite(body, here, { radius, reach: k * reach, limit, samples });
+        if (far.ok) { s = far; reach *= k; break; }
+      }
     }
     st.reach = reach;
     if (!s.dir) { c.warning = `no dry ground within ${reach.toFixed(0)} m`; call(c.warning + ': coming down here', 'warn'); return; }
@@ -612,7 +620,9 @@ export function hoverslamLanding(world, vessel = world.active, opts = {}) {
       return c.finish(true, `touchdown on ${body.name}`);
     }
     // feet on the ground: engine off and let it settle (in weak gravity even a whisper of thrust hops it off again)
-    if (v.grounded && (c.phase === 'final' || c.phase === 'brake')) { v.ctrl.throttle = 0; mode(v, 'hold'); return; }
+    // (Not while it is still flying across to its chosen ground: a foot that brushes a hillside on the way is not a
+    // touchdown, and shutting the engine down there left the lander to tumble down the slope.)
+    if (v.grounded && (c.phase === 'brake' || (c.phase === 'final' && !st.crossing))) { v.ctrl.throttle = 0; mode(v, 'hold'); return; }
     if (v.enginePower().thrust <= 0) {
       if (!autoStage(world, v, st) && !v.hasEngineStagesLeft()) { v.ctrl.throttle = 0; return c.finish(false, 'out of propellant'); }
       return;
@@ -747,7 +757,8 @@ export function hoverslamLanding(world, vessel = world.active, opts = {}) {
           toSite.addScaledVector(up, -toSite.dot(up));
           off = toSite.length();
           // give the site up if what is left would not see it there and down
-          if (off > 6 && !st.siteLow && v.estimateDeltaV() < 1.5 * crossCost(off, g) + 4 * Math.sqrt(2 * g * Math.max(1, v.radarAlt)) + 20) {
+          const rise = body.surfaceHeight(c.site.dir) - (r - body.radius - (v._baseH || 0));
+          if (off > 6 && !st.siteLow && v.estimateDeltaV() < 1.5 * (crossCost(off, g) + climbCost(rise, g)) + 4 * Math.sqrt(2 * g * Math.max(1, v.radarAlt)) + 20) {
             st.siteLow = true; c.site = null;
             c.warning = 'not enough propellant to reach the chosen ground';
             call(c.warning + ': coming down here', 'warn');
@@ -758,22 +769,46 @@ export function hoverslamLanding(world, vessel = world.active, opts = {}) {
           const near = st.over ? 8 : 0.8;        // (there when it is within 0.8 m; it goes back up only if it is carried 8 m off)
           // (in the last metres it only stops the drift: a lander still creeping towards its spot when the feet
           // touch trips over them)
-          const vWant = Math.min(o.cruiseSpeed, Math.sqrt(0.9 * aLat * off), off * 0.3) * (st.over ? clamp((v.radarAlt - 6) / 8, 0, 1) : 1);
-          if (off > 1e-3) _a.addScaledVector(want.copy(toSite).normalize(), -vWant);
+          let vWant = Math.min(o.cruiseSpeed, Math.sqrt(0.9 * aLat * off), off * 0.3) * (st.over ? clamp((v.radarAlt - 6) / 8, 0, 1) : 1);
+          if (off > 1e-3) want.copy(toSite).normalize();
           crossing = off > near || (!st.over && v.groundSpeed > 0.15 * clamp(Math.sqrt(g / 1.6), 0.4, 1));     // (and stopped there)
           st.over = !crossing;
           if (crossing) {
-            // hold the hover height above the highest ground on the way (looked at as far ahead as it takes to stop)
-            let top = groundAt(body, v.pos.x, v.pos.y, v.pos.z, ut);
-            const ahead = Math.min(off, 20 + v.groundSpeed * v.groundSpeed / aLat);
-            for (let i = 1; i <= 6; i++) { _b.copy(v.pos).addScaledVector(want, ahead * i / 6); top = Math.max(top, groundAt(body, _b.x, _b.y, _b.z, ut)); }
             const feet = r - body.radius - (v._baseH || 0);
             // (lower where gravity is weak: the way down from the hover is slow there, and the drift has that long to build)
             const cruise = Math.min(o.cruiseAlt, Math.max(10, 8 + 10 * g));
-            // (climbing and sinking no faster than a ten metre hop would there: 6 m/s is most of the way to orbit on a comet)
-            vsT = clamp((top + cruise - feet) * 0.4, -Math.min(3, Math.sqrt(10 * g)), Math.min(6, Math.sqrt(20 * g)));
+            // The ground on the way, looked at five times a second as far ahead as it takes to stop: `top` is the
+            // highest of it (and of the ground a hover height to either side, for a hillside it is flying along),
+            // `clear` how far ahead the way is open at the height it has now. Before, it looked at six points and flew
+            // on at its cruising speed whatever it saw: chosen ground 660 m up a 62° slope on Nym had it climbing at
+            // 2 m/s and flying into the hillside at 5, where the first foot to touch shut the engine down and it
+            // skipped and tumbled along the slope for twenty minutes.
+            if (!(ut < st.pathT)) {
+              st.pathT = ut + 0.2;
+              const gs = v.groundSpeed, ahead = Math.min(off, 20 + gs * gs / aLat), N = 16;
+              let top = groundAt(body, v.pos.x, v.pos.y, v.pos.z, ut), clear = Infinity;
+              _c.crossVectors(up, want).normalize();
+              for (let i = 0; i <= N; i++) {
+                const d = ahead * i / N;
+                _b.copy(v.pos).addScaledVector(want, d);
+                let h = i ? groundAt(body, _b.x, _b.y, _b.z, ut) : top;
+                if (d < 4 * cruise) for (let k = -1; k <= 1; k += 2) { _d.copy(_b).addScaledVector(_c, k * cruise); h = Math.max(h, groundAt(body, _d.x, _d.y, _d.z, ut)); }
+                if (h > top) top = h;
+                if (clear === Infinity && h + 0.5 * cruise > feet) clear = d;
+              }
+              st.top = top; st.clear = clear;
+            }
+            // (no faster towards ground that stands in the way than it can stop short of it: on a slope it climbs
+            // first and the way opens as it rises)
+            if (st.clear < Infinity) vWant = Math.min(vWant, Math.sqrt(1.2 * aLat * Math.max(0, st.clear - cruise - footprint(v))));
+            // (climbing and sinking no faster than a ten metre hop would there: 6 m/s is most of the way to orbit on a
+            // comet. A long climb goes faster, at a speed gravity alone would stop in a quarter of what is left of it.)
+            const lack = st.top + cruise - feet;
+            vsT = clamp(lack * 0.4, -Math.min(3, Math.sqrt(10 * g)), Math.min(6, Math.max(Math.sqrt(20 * g), Math.sqrt(0.5 * g * Math.max(0, lack)))));
           }
+          if (off > 1e-3) _a.addScaledVector(want, -vWant);
         }
+        st.crossing = crossing && !!c.site && !st.committed;
         if (fast && o.terrain) {
           // not over any one spot yet: stop first, and hold the hover height over the ground it is being carried across
           crossing = true;
@@ -804,8 +839,13 @@ export function hoverslamLanding(world, vessel = world.active, opts = {}) {
         point(v, dir);
         const acc = v.maxThrust / v.mass;
         // (a leaning engine holds less of the weight: make it up, or the crossing sinks)
-        const tilt = c.site ? clamp(Math.cos(pointingError(v, up)), 0.7, 1) : 1;
+        const cosUp = Math.cos(pointingError(v, up));
+        const tilt = c.site ? clamp(cosUp, 0.7, 1) : 1;
         v.ctrl.throttle = clamp((g + (vsT - v.verticalSpeed) * 1.5) / (acc * tilt), 0, 1);
+        // Still lying over from the braking burn, most of what the engine gives goes sideways: until it has come
+        // upright it gets no more than would push it sideways as hard as the crossing's own lean does. (Without this
+        // a lander that began over a hillside was thrown into it at 7 m/s while it turned.)
+        if (cosUp < 0.7) v.ctrl.throttle = Math.min(v.ctrl.throttle, g * Math.tan(crossLean(g)) / (acc * Math.sqrt(1 - cosUp * cosUp)));
         break;
       }
       default: break;
