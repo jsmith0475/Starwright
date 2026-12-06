@@ -238,3 +238,72 @@ test('landing autopilot: a strong lander over a small world brakes for 15 s or m
   assert.ok(low > 30, `never lower than ${low.toFixed(0)} m while still moving fast`);
   assert.ok(v.landed && !v.dead && tiltOf(v) < 15 && b, 'and it stands');
 });
+
+/** Flies a landing from a 15 km orbit of Nym without the wait in orbit. → how often and how hard it met the ground. */
+function nymLanding(phase) {
+  const b = SYSTEM.byId.nym, w = new World();
+  const st = orbitState(b, { pe: 15000, phase }, w.ut);
+  const v = w.spawn(SCENARIO_CRAFT['Wayfarer (lander)'](), { body: b, pos: st.pos, vel: st.vel, crew: ['Ada'], makeActive: true });
+  v.q.copy(st.q); v.updateTelemetry(w.ut);
+  const c = AP.hoverslamLanding(w, v, { survey: false });
+  const hits = [];
+  w.on('landed', d => hits.push(d.speed));
+  let first = null, farContact = 0;
+  const here = () => b.inertialToSurfaceDir(v.pos.clone().normalize(), w.ut, new Vector3());
+  AP.fly(w, c, { dt: 0.05, maxSim: 6000, onStep: () => {
+    if (!v.grounded) return;
+    const d = here();
+    if (!first) first = d;
+    if (c.site) farContact = Math.max(farContact, Math.acos(Math.min(1, d.dot(c.site.dir))) * b.radius);
+  } });
+  const moved = first ? Math.acos(Math.min(1, here().dot(first))) * b.radius : NaN;
+  return { c, v, hits, moved, farContact, log: c.log.map(l => l.msg).join(' | ') };
+}
+
+test('landing autopilot: on Nym it climbs a 62° hillside to its chosen ground without touching it, and does not skip', () => {
+  // (before: chosen ground 660 m up the slope, a 2 m/s climb, 5 m/s into the hillside; the first foot to touch shut
+  // the engine down and the lander met the ground ten times over twenty minutes, 600 m from where it first touched)
+  const r = nymLanding(0.1);
+  assert.match(r.log, /the ground here slopes 6\d°: moving \d+ m/, 'the hover point is over a cliff: ' + r.log);
+  assert.ok(r.c.done && !r.c.failed && r.v.landed && tiltOf(r.v) < 10, `landed and standing: ${r.log}`);
+  assert.equal(r.hits.length, 1, `one touchdown, not a string of them: ${r.hits.map(s => s.toFixed(2)).join(', ')} m/s`);
+  assert.ok(r.hits[0] < 1, `a soft one: ${r.hits[0].toFixed(2)} m/s`);
+  assert.ok(r.farContact < 5, `no part of it touched the ground on the way across: furthest contact ${r.farContact.toFixed(1)} m from the site`);
+  assert.ok(r.moved < 2, `and it stayed where it came down: ${r.moved.toFixed(1)} m`);
+});
+
+test('landing autopilot: on Nym with nothing fit within 1.2 km it looks further out and stands on level ground', () => {
+  // (before: "no ground fit to stand on within 400 m: the best slopes 38°", set down on it, and slid 1.7 km downhill)
+  const r = nymLanding(7 / 16 * 2 * Math.PI + 0.1);
+  assert.ok(r.c.site && r.c.site.ok && r.c.site.dist > 1200, `found fit ground beyond 1.2 km: ${r.log}`);
+  assert.equal(r.c.warning, null, 'no warning');
+  assert.ok(r.v.landed && tiltOf(r.v) < 10 && r.hits.length === 1 && r.moved < 2, `one touchdown, standing: ${r.hits.length} contacts, moved ${r.moved.toFixed(1)} m`);
+});
+
+test('landing autopilot: started lying over beside a Nym cliff, it comes upright before it pushes, and is not thrown into the hillside', () => {
+  // (seen in the running game, not in the flights above: "Land here" from a hover 45 m over a 62° slope, the lander
+  // lying 70° over towards the hill. The engine held its height while it turned, and most of that went sideways:
+  // it met the hillside at 7 to 9 m/s within six seconds)
+  const b = SYSTEM.byId.nym, w = new World();
+  const dir = new Vector3(-0.003767567777835379, 0.003239757776170717, -0.9999876546250915).normalize();
+  const s = assessSite(b, dir, 20);
+  assert.ok(s.slope * DEG > 55, `the ground under the start is a cliff: ${(s.slope * DEG).toFixed(0)}°`);
+  const up = b.surfaceDirToInertial(dir, w.ut, new Vector3()).normalize();
+  const pos = up.clone().multiplyScalar(b.radius + b.surfaceHeight(dir) + 45);
+  const wy = 2 * Math.PI / b.rotPeriod;
+  const v = w.spawn(SCENARIO_CRAFT['Wayfarer (lander)'](), { body: b, pos, vel: new Vector3(wy * pos.z, 0, -wy * pos.x), crew: ['Ada'], makeActive: true });
+  // uphill, in inertial axes: the body-fixed gradient carried round with the ground
+  const east = new Vector3().crossVectors(Y, dir).normalize(), north = new Vector3().crossVectors(dir, east);
+  const hillB = dir.clone().addScaledVector(east, s.gx * 1e-3).addScaledVector(north, s.gy * 1e-3).normalize();
+  const hill = b.surfaceDirToInertial(hillB, w.ut, new Vector3()).normalize().sub(up); hill.addScaledVector(up, -hill.dot(up)).normalize();
+  const nose = up.clone().multiplyScalar(Math.cos(70 / DEG)).addScaledVector(hill, Math.sin(70 / DEG));
+  v.q.setFromUnitVectors(Y, nose);
+  v.updateTelemetry(w.ut);
+  const hits = [];
+  w.on('landed', d => hits.push(d.speed));
+  const c = AP.hoverslamLanding(w, v, {});
+  AP.fly(w, c, { dt: 1 / 60, maxSim: 3000 });
+  assert.ok(c.done && v.landed && tiltOf(v) < 10, `landed and standing: ${c.log.map(l => l.msg).join(' | ')}`);
+  assert.equal(hits.length, 1, `one touchdown: ${hits.map(x => x.toFixed(2)).join(', ')} m/s`);
+  assert.ok(hits[0] < 1, `a soft one: ${hits[0].toFixed(2)} m/s`);
+});

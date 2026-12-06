@@ -35,6 +35,8 @@ const REPO_URL = 'https://github.com/jsmith0475/Starwright';
 export const RECENT_DAYS = 6;
 
 export const RELEASES = [
+  { id: 'nym-hillside-landing', date: '2026-12-05', title: 'Landing among the cliffs of Nym',
+    text: 'The landing autopilot now reads the hillside between its hover point and the ground it has chosen. It climbs first and crosses once the way is clear, and it looks up to 3.6 km for level ground when there is none nearby. Before, on Nym, it could fly into a cliff on the way across, shut its engine down at the first touch, and skip and tumble along the slope for twenty minutes.' },
   { id: 'bug-hunt-fixes-3', date: '2026-12-05', title: 'Antenna range counts',
     text: 'Sending science home now needs a link: the craft must be within reach of its own dish or of the Tracking Station, so the bigger dishes and the station upgrades matter far from Verda. The Structure readout counts burn-out for methane engines, and Shearwater\'s long tank and engine cluster have heavier end rings to carry it. Landing on the smallest worlds no longer drifts into rising ground.' },
   { id: 'bug-hunt-fixes-2', date: '2026-12-05', title: 'Smaller faults put right',
