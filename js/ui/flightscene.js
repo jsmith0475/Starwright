@@ -493,12 +493,16 @@ export function createFlightScene(app) {
         // a ring cluster (33 bells) gets one instanced plume per ring instead: it remembers its ring, so the rings
         // the engine's mode has shut down can go out; a ring that does not swivel stays off the gimbal group
         const rings = p.def.engine.rings && exits[0] && exits[0].ring !== undefined ? p.def.engine.rings.map((_, k) => exits.filter(ex => ex.ring === k)) : null;
-        e.plumes = (rings || exits).map((ex, k) => {
-          const pl = createPlume(p.def, rings || exits.length > 1 ? ex : null), fixed = rings ? ex[0].fixed : ex && ex.fixed;
+        // a dual-cycle engine gets a set of flames for each mode (a jet's, a rocket's); only its mode's set is lit
+        const modes = p.def.engine.modes && !p.def.engine.rings ? p.def.engine.modes.map((_, m) => m) : [undefined];
+        e.dual = modes.length > 1;
+        e.plumes = modes.flatMap(mode => (rings || exits).map((ex, k) => {
+          const pl = createPlume(p.def, rings || exits.length > 1 ? ex : null, mode || 0), fixed = rings ? ex[0].fixed : ex && ex.fixed;
           if (rings) pl.ring = k;
+          if (mode !== undefined) pl.mode = mode;
           if (gim && !fixed) { pl.object.position.sub(gim.position); gim.add(pl.object); } else mesh.add(pl.object);
           return pl;
-        });
+        }));
         e.ringN = rings ? rings.map(r => r.length) : null;
         if (rings) {
           // and one merged flame under the whole cluster, sized by the thrust its burning rings make (fx.js)
@@ -696,7 +700,8 @@ export function createFlightScene(app) {
             e.merged.update(kN * level, rr, pAtm, dt);
           }
           if (PM.setEngineRings) PM.setEngineRings(mesh, lit);
-        } else for (const pl of e.plumes) pl.update(level, pAtm, dt);
+        } else for (const pl of e.plumes) pl.update(pl.mode === undefined || pl.mode === (p.mode | 0) ? level : 0, pAtm, dt);
+        if (e.dual) e.plume = e.plumes.find(pl => pl.mode === (p.mode | 0)) || e.plumes[0];
         const kind = e.plume.info.kind, rE = (e.rE || e.plume.info.radius) * burning;   // smoke, wash and light follow the lit share
         if (level > 0.03) {
           const sgn = p.flip ? -1 : 1;

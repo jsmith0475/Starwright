@@ -11,7 +11,7 @@ const SHAPES = new Set(['sideport', 'hotring', 'flap', 'catchpin', 'cargobay', '
   'cockpit', 'rover_body', 'fuselage', 'xenontank', 'radialtank', 'radialengine', 'multicoupler', 'girder', 'panel', 'strut',
   'fuelline', 'clamp', 'fairing', 'intake', 'airbrake', 'wing', 'elevon', 'tailfin', 'wheel', 'battery_radial', 'rtg', 'fuelcell',
   'light', 'ladder', 'lab']);
-const RESOURCES = new Set(['fuel', 'solid', 'mono', 'elec', 'ablator', 'xenon', 'evafuel', 'lox', 'ch4']);
+const RESOURCES = new Set(['fuel', 'solid', 'mono', 'elec', 'ablator', 'xenon', 'evafuel', 'lox', 'ch4', 'jet', 'ox']);
 const ENGINE_TYPES = new Set(['liquid', 'solid', 'ion', 'nuclear', 'jet']);
 const WING_CONTROL = new Set([false, 'pitch', 'roll', 'yaw', 'auto']);
 

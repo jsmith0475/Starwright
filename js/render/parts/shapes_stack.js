@@ -2,6 +2,7 @@
 import * as THREE from '../../lib/three.module.min.js';
 import { PB, P, TAU, M, Mrad, mul, sub, flange, endCap, rib, porthole, windowPane, handrail, raceway, stringers } from './geo.js';
 import { steelTank, ogivePod, STEEL, STEEL_DK } from './shapes_shearwater.js';
+import { capsuleBands } from '../../core/parts.js';
 
 const clamp = (x, a, b) => Math.min(Math.max(x, a), b);
 export const DORSAL = Math.PI / 2;   // plane parts: the canopy / roof side faces +Z
@@ -13,7 +14,9 @@ const SCHEME = {            // paint per size class: body, accent band, secondar
   XL: { body: P.foam, band: P.hull, dark: P.graphite },
   XXL: { body: STEEL, band: STEEL_DK, dark: P.graphite },   // bare stainless (the steel tank and pod have their own models)
 };
-const scheme = def => SCHEME[def.size] || SCHEME.M;
+// a tank of jet fuel or of oxidiser (for the Petrel) shows what it holds: a yellow band, a blue one
+const scheme = def => def.res && def.res.jet ? { ...SCHEME.M, band: P.yellow } : def.res && def.res.ox ? { ...SCHEME.M, band: P.bluePaint } : SCHEME[def.size] || SCHEME.M;
+const contentWord = def => def.res && def.res.jet ? 'jetfuel' : def.res && def.res.ox ? 'oxid' : 'fuel';
 const lerp = (a, b, t) => a + (b - a) * t;
 
 // Both end flanges of a stack part; returns the usable y range between them.
@@ -54,7 +57,7 @@ export function tank(def, g, pb) {
   // markings
   if (big) pb.decalBand('checker', r, b - e * 0.5 + (xl ? 0 : 0), clamp(e * 0.55, 0.05, 0.1), { lift: d + 0.004 });
   const dw = clamp(r * 0.85, 0.2, 1.1);
-  if (L > 0.42) pb.decal('fuel', r, yb - bh / 2 - dw * 0.32, 0.55, dw, { lift: 0.005 });
+  if (L > 0.42) pb.decal(contentWord(def), r, yb - bh / 2 - dw * 0.32, 0.55, dw, { lift: 0.005 });
   if (L > 1.2) pb.decal(SIZE_DECAL(r), r, yb - bh / 2 - dw * 0.8, 0.55, dw * 0.8);
   if (L > 2.4) { pb.decal('wordmark', r, a + L * 0.36, 0.55, clamp(r * 1.35, 0.5, 2.2)); pb.decal('arrowUp', r, a + L * 0.36, -0.6, clamp(r * 0.3, 0.12, 0.4)); }
   if (L > 1.5) pb.decal('roundel', r, a + L * (L > 2.4 ? 0.62 : 0.4), 0.55 + Math.PI, clamp(r * 0.6, 0.25, 0.9));
@@ -135,7 +138,7 @@ export function capsule(def, g, pb) {
   const { h, variant } = def, rT = def.rTop, rB = def.rBottom, y0 = -h / 2, y1 = h / 2;
   if (variant === 'can') return landerCan(def, g, pb);
   if (variant === 'ogive') return ogivePod(def, g, pb);
-  const skirt = clamp(h * 0.09, 0.05, 0.2), neck = clamp(h * 0.1, 0.06, 0.24);
+  const { skirt, neck } = capsuleBands(h);     // shared with the craft model, which lays surface parts on this cone
   const ya = y0 + skirt, yb = y1 - neck, slope = (rT - rB) / (yb - ya);
   const rAt = y => rB + slope * (clamp(y, ya, yb) - ya);
   const sm = rB < 0.4, crew = def.crew || 1, xl = variant === 'deck';

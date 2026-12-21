@@ -74,6 +74,10 @@ a solid one with `res.solid`), `multicoupler`, `girder`, `panel`, `strut`, `fuel
 | `crew` without `command` | `sci_lab` | passenger/scientist seats | no seats |
 
 Jets set `ispVac === ispAtm` so `engineIsp()` is flat; thrust falloff comes from `engine.jet`.
+Dual-cycle (`eng_petrel`): `engine.modes` without `rings`; mode 0 is the engine's own figures (`type: 'jet'`,
+`prop: 'jet'`), and each later mode overrides them (`engineNow(def, mode)`): mode 1 is `type: 'liquid'`, `prop: 'jetox'`.
+`res.jet` and `res.ox` are new resources burnt only by it; `jetox` is a `POOLED_MIX`, drawn from all the section's
+tanks that hold either liquid (`feedAvail`/`feedTake` in vessel.js), unlike `methalox`, which burns per tank.
 Ion engines: `ispAtm: 100` keeps them useless in air. The old `eng_lantern` stays `type: 'liquid'` (unchanged);
 the new `eng_furnace` is the `'nuclear'` engine.
 

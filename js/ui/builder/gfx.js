@@ -65,7 +65,7 @@ export function makeAssemblyObject(meshApi, asm, { ghost = false } = {}) {
 }
 export function setAssemblyPose(g, asm, spec) {
   const where = layout(asm, spec);
-  g.userData.parts.forEach((o, i) => posePart(o, where[i].x, where[i].y, where[i].z, where[i].rot, !!asm.parts[i].flip, asm.parts[i].pitch || 0, where[i].roll || 0));
+  g.userData.parts.forEach((o, i) => posePart(o, where[i].x, where[i].y, where[i].z, where[i].rot, !!asm.parts[i].flip, where[i].pitch || 0, where[i].roll || 0));
 }
 export function tintAssembly(meshApi, g, color) { for (const o of g.userData.parts) tintPartObject(meshApi, o, color); }
 export function freeAssemblyObject(meshApi, g) { if (!g) return; for (const o of g.userData.parts) freePartObject(meshApi, o); g.removeFromParent(); }

@@ -11,7 +11,7 @@
 //  - outward(a) = (cos a, 0, -sin a)
 //  - stats(): `twr` is thrust / (startMass * body.surfaceG). For the FIRST stage that produces thrust it uses
 //    sea-level thrust (liftoff); for every later stage it uses vacuum thrust. `twrVac` / `twrAtm` give both.
-import { partDef, currentPartId, engineThrust, engineIsp, G0, PARTS, PROP_MIX, wantsInterstage, interstageMass } from './parts.js';
+import { partDef, surfaceProfile, currentPartId, engineThrust, engineIsp, engineNow, rocketMode, G0, PARTS, PROP_MIX, POOLED_MIX, wantsInterstage, interstageMass } from './parts.js';
 import { partActions, ACTION_GROUPS, liftArea, liftSlope } from './vessel.js';
 
 const TAU = Math.PI * 2;
@@ -132,16 +132,55 @@ export class Craft {
   }
 
   // ------------------------------------------------------------------ geometry
-  /** Surface radius of a stack part at craft-space height y (clamped to the part's extent). */
+  /**
+   * The segment of a stack part's side outline (see surfaceProfile in parts.js) at craft-space height y, clamped to
+   * the part: { f, r0, r1, dy } with f 0…1 along a segment that runs from radius r0 to r1 over dy, all in the part's
+   * own unflipped frame. Without a profile the side is one straight taper from rBottom to rTop.
+   */
+  _sideAt(p, y) {
+    const d = partDef(p.type);
+    let ly = Math.min(d.h / 2, Math.max(-d.h / 2, y - p.pos.y));
+    if (p.flip) ly = -ly;
+    const pts = surfaceProfile(d) || [[-d.h / 2, d.rBottom], [d.h / 2, d.rTop]];
+    let i = 0;
+    while (i < pts.length - 2 && ly > pts[i + 1][0]) i++;
+    const [ya, r0] = pts[i], [yb, r1] = pts[i + 1], dy = yb - ya;
+    return { f: dy > 0 ? (ly - ya) / dy : 0, r0, r1, dy };
+  }
+  /** Surface radius of a stack part at craft-space height y (clamped to the part's extent), as its model draws it. */
   radiusAt(part, y) {
     const p = this.getPart(part);
     if (!p) return 0;
     const d = partDef(p.type);
     if (!d.attach.stack) return (d.rw || 0) / 2;
-    let f = Math.min(1, Math.max(0, (y - (p.pos.y - d.h / 2)) / d.h));
-    if (p.flip) f = 1 - f;
-    return d.rBottom + (d.rTop - d.rBottom) * f;
+    const s = this._sideAt(p, y);
+    return s.r0 + (s.r1 - s.r0) * s.f;
   }
+  /**
+   * How far the surface of a stack part leans in from vertical at craft-space height y, as the pitch that lays a
+   * surface part flush on it (radians, see "part orientation"): positive where the part narrows upward (a capsule's
+   * cone), 0 on a cylinder, on a capsule's skirt and neck, and on anything that is not a stack part. y defaults to
+   * the part's middle.
+   */
+  surfaceSlope(part, y) {
+    const p = this.getPart(part);
+    if (!p) return 0;
+    const d = partDef(p.type);
+    if (!d.attach.stack || !(d.h > 0)) return 0;
+    const s = this._sideAt(p, Number.isFinite(y) ? y : p.pos.y);
+    if (!(s.dy > 0) || s.r0 === s.r1) return 0;
+    const a = Math.atan2(s.r0 - s.r1, s.dy);
+    return p.flip ? -a : a;
+  }
+  /** The slope a single surface part takes on when it is mounted on `targetId` at craft-space height y (see
+   *  surfaceSlope); 0 for stack parts. */
+  mountSlope(type, targetId, y) {
+    let d;
+    try { d = partDef(type); } catch { return 0; }
+    return d.attach.stack ? 0 : this.surfaceSlope(targetId, y);
+  }
+  /** Craft-space height of a surface part's mount point (the middle of its mount face, which lies on the surface). */
+  mountY(p) { return p.pos.y - ((partDef(p.type).rw || 0) / 2) * Math.sin(p.pitch || 0); }
   bounds() {
     let minY = Infinity, maxY = -Infinity, maxR = 0;
     for (const p of this.parts) {
@@ -279,14 +318,17 @@ export class Craft {
     const dy = Math.min(td.h / 2, Math.max(-td.h / 2, y - target.pos.y));   // height relative to the target centre
     const rel = angle - target.rot;                                          // angle relative to the target's yaw
     const created = [];
-    const pitch = opts && Number.isFinite(opts.pitch) ? opts.pitch : 0, half = d.rw / 2;
+    const tilt = opts && Number.isFinite(opts.pitch) ? opts.pitch : 0, half = d.rw / 2;
     for (const t of group) {
       const py = t.pos.y + dy;
       const surf = this.radiusAt(t, py);
+      // lie flush on a tapered surface: the given pitch is a tilt on top of the surface's own slope
+      const pitch = wrapPi(tilt + this.mountSlope(type, t.id, py));
+      const o2 = { ...(opts || {}), pitch };
       for (let k = 0; k < n; k++) {
         const a = t.rot + rel + k * TAU / n;
         const o = outward(a), dist = surf + half * Math.cos(pitch);
-        created.push(this._add(type, { x: t.pos.x + o.x * dist, y: py + half * Math.sin(pitch), z: t.pos.z + o.z * dist }, a, t.id, 'radial', sym, opts));
+        created.push(this._add(type, { x: t.pos.x + o.x * dist, y: py + half * Math.sin(pitch), z: t.pos.z + o.z * dist }, a, t.id, 'radial', sym, o2));
       }
     }
     return this._afterAdd(created);
@@ -351,6 +393,12 @@ export class Craft {
       const rel = yawXZ(q.pos.x - p.pos.x, q.pos.z - p.pos.z, -p.rot);
       const o = { ...q, id: i + 1, pos: { x: rel.x, y: q.pos.y - p.pos.y, z: rel.z }, rot: wrapPi(q.rot - p.rot),
         parent: i === 0 ? null : ids.get(q.parent), node: i === 0 ? 'root' : q.node, sym: q.sym && symCount.get(q.sym) > 1 && i > 0 ? q.sym : 0 };
+      if (i === 0) {
+        // a lone surface part on a tapered surface holds its tilt relative to that surface, so it lies flush again
+        // wherever it is put back. One standing straight out (placed before parts followed the slope) is taken as flush.
+        const slope = sub.length === 1 && p.node === 'radial' && p.parent !== null ? this.mountSlope(p.type, p.parent, this.mountY(p)) : 0;
+        if (slope && o.pitch) { const t = wrapPi(o.pitch - slope); if (Math.abs(t) > 1e-9) o.pitch = t; else delete o.pitch; }
+      }
       const st = this.stageOf(q.id);
       if (st >= 0) o._stage = st; else delete o._stage;
       if (acts.has(q.id)) o._actions = acts.get(q.id); else delete o._actions;
@@ -404,7 +452,7 @@ export class Craft {
           parent: i === 0 ? (spec.parentId ?? null) : ids.get(p.parent), node: i === 0 ? (spec.node || 'root') : p.node, sym: symFor(p, i) };
         delete part._stage; delete part._actions; delete part.flip; delete part.pitch; delete part.roll;
         if (p.flip) part.flip = true;
-        if (p.pitch) part.pitch = p.pitch;
+        if (where[i].pitch) part.pitch = where[i].pitch;
         if (where[i].roll) part.roll = where[i].roll;
         this.parts.push(part); created.push(part);
         staged.push(p._stage);
@@ -475,6 +523,43 @@ export class Craft {
       const v = mirrored ? { x: -dx, z: dz } : yawXZ(dx, dz, turn);
       for (const q of sub) { q.pos.x += v.x; q.pos.y += dy; q.pos.z += v.z; }
     });
+  }
+  /**
+   * Slides a part and its subtree up or down by `dy` (the move tool's vertical arrow). A part mounted on the side of
+   * a tapered stack part (a capsule's cone) follows that surface: its mount point moves in or out with the surface
+   * radius, along the line from the axis through it (a sideways offset is kept), so it stays on the cone instead of
+   * floating off it or sinking in. A lone surface part also takes on the slope where it arrives (from the cone onto a
+   * capsule's straight skirt, say), keeping any tilt of its own; one with parts hanging off it keeps its pitch, as
+   * with the tilt tool. Symmetric counterparts do the same in their own frames. Anywhere else (a cylinder, a stack
+   * part) it is a plain vertical move. Sliding back by −dy undoes it.
+   */
+  slideSubtree(partId, dy) {
+    const p = this.getPart(partId);
+    if (!p) return false;
+    const parent = p.node === 'radial' && p.parent !== null ? this.getPart(p.parent) : null;
+    if (!parent || !partDef(parent.type).attach.stack) return this.moveSubtree(partId, 0, dy, 0);
+    const group = this.symmetryGroup(p);
+    const follow = !partDef(p.type).attach.stack && !group.some(m => this.children(m).length);
+    for (const m of group) {
+      const base = m.parent !== null ? this.getPart(m.parent) : null;
+      const sub = this.subtree(m);
+      if (!base) { for (const q of sub) q.pos.y += dy; continue; }
+      const half = (partDef(m.type).rw || 0) / 2, o = outward(m.rot), p0 = m.pitch || 0;
+      const my0 = m.pos.y - half * Math.sin(p0), my1 = my0 + dy;           // the mount point's height, before and after
+      // outward from the axis through the mount point (it may have been offset sideways), else along the part's yaw
+      const mx = m.pos.x - o.x * half * Math.cos(p0), mz = m.pos.z - o.z * half * Math.cos(p0);
+      let ux = mx - base.pos.x, uz = mz - base.pos.z;
+      const l = Math.hypot(ux, uz);
+      if (l > 1e-9) { ux /= l; uz /= l; } else { ux = o.x; uz = o.z; }
+      const dr = this.radiusAt(base, my1) - this.radiusAt(base, my0);
+      const p1 = follow ? wrapPi(p0 + this.surfaceSlope(base, my1) - this.surfaceSlope(base, my0)) : p0;
+      // where the part's centre goes: the mount point moves, and a new pitch swings the centre about it
+      const dx = ux * dr + o.x * half * (Math.cos(p1) - Math.cos(p0)), dz = uz * dr + o.z * half * (Math.cos(p1) - Math.cos(p0));
+      const ddy = dy + half * (Math.sin(p1) - Math.sin(p0));
+      for (const q of sub) { q.pos.x += dx; q.pos.y += ddy; q.pos.z += dz; }
+      if (p1 !== p0) { if (Math.abs(p1) > 1e-9) m.pitch = p1; else delete m.pitch; }
+    }
+    return true;
   }
   /** Turns a part and its subtree about its own axis (surface parts: about the parent's axis) by `ang` radians. */
   rotateSubtree(partId, ang) {
@@ -801,7 +886,7 @@ export class Craft {
     const out = [];
     if (!control) return out;
     // `fuel` holds every liquid propellant tank: keyed by part id for fuel, by −id for xenon (ion engines)
-    const defs = new Map(), fuel = new Map(), solid = new Map();
+    const defs = new Map(), fuel = new Map(), solid = new Map(), liq = { jet: new Map(), ox: new Map() }, pools = new Map();
     // share of each engine's thrust that pushes along the craft's +Y: 1 unless it is flipped (−1) or tilted (cosine)
     const along = new Map();
     let alive = new Set();
@@ -813,14 +898,19 @@ export class Craft {
       if (d.res.xenon) fuel.set(-p.id, d.res.xenon);
       if (mixOf(d) > 0) fuel.set(p.id + 0.5, mixOf(d));      // key id + ½: methane and oxygen as one propellant
       if (d.res.solid) solid.set(p.id, d.res.solid);
+      if (d.res.jet) liq.jet.set(p.id, d.res.jet);
+      if (d.res.ox) liq.ox.set(p.id, d.res.ox);
     }
+    // a pooled mix (jet fuel and oxidiser from tanks of their own): one feed per section, keyed 'P' + section
+    const poolAvail = key => { const { ids, prop } = pools.get(key), mix = PROP_MIX[prop]; let a = Infinity; for (const k in mix) { let sum = 0; for (const id of ids) sum += liq[k].get(id) || 0; a = Math.min(a, sum / mix[k]); } return a > EPS ? a : 0; };
+    const poolTake = (key, kg) => { const { ids, prop } = pools.get(key), mix = PROP_MIX[prop]; for (const k in mix) { let sum = 0; for (const id of ids) sum += liq[k].get(id) || 0; if (!(sum > 0)) continue; const f = Math.min(1, kg * mix[k] / sum); for (const id of ids) { const v = liq[k].get(id); if (v) liq[k].set(id, v * (1 - f) < 1e-6 ? 0 : v * (1 - f)); } } };
     const ignited = new Set();
     const truss = this._trussKg();   // a truss goes where the part that carries it goes
     const massOf = () => {
       let m = 0;
       for (const id of alive) {
         const d = defs.get(id);
-        m += (truss.get(id) || 0) + d.mass * 1000 + resMass(d) - (d.res.fuel || 0) - (d.res.solid || 0) - (d.res.xenon || 0) - mixOf(d) + (fuel.get(id) || 0) + (fuel.get(-id) || 0) + (fuel.get(id + 0.5) || 0) + (solid.get(id) || 0);
+        m += (truss.get(id) || 0) + d.mass * 1000 + resMass(d) - (d.res.fuel || 0) - (d.res.solid || 0) - (d.res.xenon || 0) - (d.res.jet || 0) - (d.res.ox || 0) - mixOf(d) + (fuel.get(id) || 0) + (fuel.get(-id) || 0) + (fuel.get(id + 0.5) || 0) + (solid.get(id) || 0) + (liq.jet.get(id) || 0) + (liq.ox.get(id) || 0);
       }
       return m;
     };
@@ -850,10 +940,17 @@ export class Craft {
       for (const id of ignited) {
         if (!alive.has(id)) continue;
         const d = defs.get(id);
-        const mdot = d.engine.thrust * 1000 / (d.engine.ispVac * G0);
-        if (d.engine.type === 'jet') continue;           // air-breathers have range, not delta-v: see `jetThrust`
-        if (d.engine.type === 'solid') { if ((solid.get(id) || 0) > EPS) list.push({ id, def: d, mdot, tanks: null }); }
-        else { const tanks = (d.engine.type === 'ion' ? xenonBySec : d.engine.prop === 'methalox' ? mixBySec : tanksBySec).get(sec.get(id)); if (tanks) list.push({ id, def: d, mdot, tanks }); }
+        // a dual-cycle engine counts as the rocket it becomes (its air-breathing thrust is in `jetThrust`)
+        const rm = rocketMode(d), mode = rm >= 0 ? rm : 0, en = engineNow(d, mode), dual = rm >= 0;
+        const mdot = en.thrust * 1000 / (en.ispVac * G0);
+        if (en.type === 'jet') continue;           // air-breathers have range, not delta-v: see `jetThrust`
+        if (en.type === 'solid') { if ((solid.get(id) || 0) > EPS) list.push({ id, def: d, mdot, tanks: null }); }
+        else if (POOLED_MIX.has(en.prop)) {
+          const s = sec.get(id), key = 'P' + s + en.prop;
+          const ids = []; for (const q of alive) if (sec.get(q) === s) ids.push(q); pools.set(key, { ids, prop: en.prop });   // (sections change at staging)
+          if (poolAvail(key) > EPS) list.push({ id, def: d, mdot, tanks: [key], mode, dual });
+        }
+        else { const tanks = (en.type === 'ion' ? xenonBySec : en.prop === 'methalox' ? mixBySec : tanksBySec).get(sec.get(id)); if (tanks) list.push({ id, def: d, mdot, tanks, mode, dual }); }
       }
       return list;
     };
@@ -870,7 +967,8 @@ export class Craft {
       for (let guard = 0; guard < 10000; guard++) {
         const eng = burning();
         if (first) {
-          for (const e of eng) { const k = along.get(e.id); thrust += engineThrust(e.def, 0) * k; thrustAtm += engineThrust(e.def, pSea) * k; }
+          // (a dual-cycle engine leaves the pad breathing air: its sea-level thrust is the jet's, in `jetThrust`)
+          for (const e of eng) { const k = along.get(e.id); thrust += engineThrust(e.def, 0, e.mode) * k; if (!e.dual) thrustAtm += engineThrust(e.def, pSea, e.mode) * k; }
           thrust = Math.max(0, thrust); thrustAtm = Math.max(0, thrustAtm);
           first = false;
         }
@@ -883,12 +981,13 @@ export class Craft {
         let fVac = 0, fAtm = 0, mdot = 0, dt = Infinity;
         for (const e of eng) {
           const k = along.get(e.id);
-          fVac += engineThrust(e.def, 0) * k; fAtm += engineThrust(e.def, pSea) * k; mdot += e.mdot;
+          fVac += engineThrust(e.def, 0, e.mode) * k; fAtm += engineThrust(e.def, pSea, e.mode) * k; mdot += e.mdot;
           if (!e.tanks) { drain.set('s' + e.id, e.mdot); dt = Math.min(dt, solid.get(e.id) / e.mdot); }
           else for (const t of e.tanks) drain.set(t, (drain.get(t) || 0) + e.mdot / e.tanks.length);
         }
-        for (const [key, rate] of drain) if (typeof key === 'number') dt = Math.min(dt, fuel.get(key) / rate);
+        for (const [key, rate] of drain) if (typeof key === 'number') dt = Math.min(dt, fuel.get(key) / rate); else if (key[0] === 'P') dt = Math.min(dt, poolAvail(key) / rate);
         for (const [key, rate] of drain) {
+          if (typeof key === 'string' && key[0] === 'P') { poolTake(key, rate * dt); continue; }
           const map = typeof key === 'number' ? fuel : solid, id = typeof key === 'number' ? key : +key.slice(1);
           const left = map.get(id) - rate * dt;
           map.set(id, left < 1e-6 ? 0 : left);
@@ -1018,12 +1117,14 @@ function memberTransform(a, b, pair = true) {
   const cx = ((1 - c) * bx + s * bz) / det, cz = (-s * bx + (1 - c) * bz) / det;
   return xfRot(cx, cz, d, b.pos.y - a.pos.y);
 }
-/** Craft-space layout of one copy of an assembly: [{ x, y, z, rot, roll }] per assembly part, in assembly order.
- *  A mirrored copy keeps each part's pitch and reverses its roll. */
+/** Craft-space layout of one copy of an assembly: [{ x, y, z, rot, pitch, roll }] per assembly part, in assembly order.
+ *  A mirrored copy keeps each part's pitch and reverses its roll. `spec.slope` (a lone surface part on a tapered
+ *  surface) is added to the root's pitch so it lies flush. */
 export function assemblyLayout(asm, spec) {
-  return asm.parts.map(p => {
+  return asm.parts.map((p, i) => {
     const v = yawXZ(p.pos.x, spec.mirror ? -p.pos.z : p.pos.z, spec.yaw);
-    return { x: spec.x + v.x, y: spec.y + p.pos.y, z: spec.z + v.z, rot: wrapPi(spec.yaw + (spec.mirror ? -p.rot : p.rot)), roll: spec.mirror ? -(p.roll || 0) : (p.roll || 0) };
+    const pitch = i === 0 && spec.slope ? wrapPi((p.pitch || 0) + spec.slope) : (p.pitch || 0);
+    return { x: spec.x + v.x, y: spec.y + p.pos.y, z: spec.z + v.z, rot: wrapPi(spec.yaw + (spec.mirror ? -p.rot : p.rot)), pitch: Math.abs(pitch) > 1e-9 ? pitch : 0, roll: spec.mirror ? -(p.roll || 0) : (p.roll || 0) };
   });
 }
 /** Turns a whole assembly end for end about its root (rotation by π about the root's X axis): every part's

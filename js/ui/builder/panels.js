@@ -92,7 +92,7 @@ export function partStatRows(d) {
   const wet = d.mass * 1000 + Object.entries(res).reduce((s, [k, v]) => s + (k === 'elec' ? 0 : v), 0);
   rows.push(['Mass', wet > d.mass * 1000 + 0.5 ? `${fmt.mass(wet)} full · ${fmt.mass(d.mass * 1000)} empty` : fmt.mass(d.mass * 1000)]);
   if (d.size) rows.push(['Size', sizeLabel(d.size)]);
-  const RES = { lox: ['Liquid oxygen', 'kg'], ch4: ['Methane', 'kg'], fuel: ['Liquid fuel', 'kg'], solid: ['Solid fuel', 'kg'], mono: ['Monoprop', 'kg'], xenon: ['Xenon', 'kg'], elec: ['Charge', 'EC'], ablator: ['Ablator', 'kg'] };
+  const RES = { lox: ['Liquid oxygen', 'kg'], ch4: ['Methane', 'kg'], fuel: ['Liquid fuel', 'kg'], jet: ['Jet fuel', 'kg'], ox: ['Oxidiser', 'kg'], solid: ['Solid fuel', 'kg'], mono: ['Monoprop', 'kg'], xenon: ['Xenon', 'kg'], elec: ['Charge', 'EC'], ablator: ['Ablator', 'kg'] };
   for (const [k, v] of Object.entries(res)) { if (!v || k === 'evafuel') continue; const [label, unit] = RES[k] || [k[0].toUpperCase() + k.slice(1), '']; rows.push([label, fmt.num(v) + (unit ? ' ' + unit : '')]); }
   if (d.engine) {
     const e = d.engine, type = e.type || 'liquid';
@@ -106,6 +106,12 @@ export function partStatRows(d) {
       if (e.modes) rows.push(['Engine sets', e.modes.map(m => m.name).join(' · ') + ' (key = in flight)']);
     }
     if (e.prop === 'methalox') rows.push(['Burns', 'Methane and liquid oxygen, 3.6 kg of oxygen to 1 of methane']);
+    if (e.modes && !e.rings) {      // a dual-cycle engine: what it does in each mode
+      const r = e.modes.find(m => m.type && m.type !== 'jet');
+      rows.push(['Modes', e.modes.map(m => m.name).join(' · ') + ' (= in flight)']);
+      if (r) rows.push(['As a rocket', `${num(r.thrust)} kN vac · Isp ${num(r.ispVac)} s vac · ${num(r.ispAtm)} s sea level`]);
+      rows.push(['Burns', 'Jet fuel alone breathing air; jet fuel and oxidiser as a rocket, 2.3 kg of oxidiser to 1 of jet fuel']);
+    }
     if (e.elecUse) rows.push(['Power draw', e.elecUse + ' EC/s']);
     if (e.jet) rows.push(['Envelope', `to ${num((e.jet.maxAlt || 0) / 1000, 1)} km · Mach ${e.jet.maxMach ?? '—'}`]);
     if (res.solid && e.thrust && e.ispVac) rows.push(['Burn time', fmt.time(res.solid / (e.thrust * 1000 / (e.ispVac * 9.80665)))]);

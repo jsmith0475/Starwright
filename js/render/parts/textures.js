@@ -444,7 +444,7 @@ export function decalAtlas() {
   stamp('roundel', 128, 128, (w, h) => { g.fillStyle = INK; g.beginPath(); g.arc(64, 64, 62, 0, TAU); g.fill(); g.fillStyle = WHITE; g.beginPath(); g.arc(64, 64, 54, 0, TAU); g.fill(); g.fillStyle = TEAL; g.beginPath(); g.arc(64, 64, 48, 0, TAU); g.fill(); star(g, 64, 64, 42, WHITE); star(g, 64, 64, 14, AMBER); });
   stamp('starmark', 96, 96, (w, h) => { star(g, 48, 48, 46, TEAL); star(g, 48, 48, 20, WHITE); });
   stamp('flag', 160, 96, (w, h) => { g.fillStyle = WHITE; g.fillRect(0, 0, w, h); g.fillStyle = TEAL; g.fillRect(4, 4, w - 8, h - 8); g.fillStyle = AMBER; g.fillRect(4, h - 30, w - 8, 12); star(g, 46, 40, 28, WHITE); g.strokeStyle = INK; g.lineWidth = 3; g.strokeRect(1.5, 1.5, w - 3, h - 3); });
-  word('fuel', 'FUEL'); word('oxidiser', 'LOX'); word('mono', 'MONO'); word('xenon', 'XENON'); word('solid', 'SOLID'); word('sw', 'SW');
+  word('fuel', 'FUEL'); word('jetfuel', 'JET FUEL'); word('oxid', 'OXIDISER'); word('oxidiser', 'LOX'); word('mono', 'MONO'); word('xenon', 'XENON'); word('solid', 'SOLID'); word('sw', 'SW');
   word('noStep', 'NO STEP', RED, 40); word('rescue', 'RESCUE', RED, 44); word('exit', 'HATCH', INK, 40); word('lift', 'LIFT HERE', INK, 34);
   word('danger', 'DANGER', RED, 46); word('hot', 'HOT SURFACE', RED, 34); word('vent', 'VENT', INK, 36); word('probe', 'AUTOPILOT', INK, 34);
   for (const n of ['01', '02', '03', '04', '05', '07', '12', '27']) word('n' + n, n, INK, 64);

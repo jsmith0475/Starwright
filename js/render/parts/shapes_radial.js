@@ -422,7 +422,9 @@ export function sci_small(def, g, pb) {
     pb.decalFlat('vent', M(cx + rw * 0.304, h * 0.1, 0, 0, Math.PI / 2, 0), t * 0.5);
     pb.sphere(0.012, P.green, M(cx + rw * 0.3, -h * 0.4, t * 0.34), 'lamp', 6, 4);
   } else if (experiment === 'pressure') {
-    // aneroid gauge with a glass face
+    // aneroid gauge with a glass face, on a neck that joins it to the mounting plate (plate face at x0 + 0.24 rw,
+    // gauge back at x0 + 0.35 rw: without the neck the gauge floated in front of the plate)
+    pb.cyl(t * 0.2, t * 0.2, rw * 0.16, 0, P.gun, 'metal', 12, false, along(x0 + rw * 0.29, 0, 0));
     pb.cyl(t * 0.4, t * 0.4, rw * 0.4, 0, P.brass, 'metal', 18, false, along(cx, 0, 0));
     pb.add(new THREE.CircleGeometry(t * 0.34, 18), P.hull, M(cx + rw * 0.202, 0, 0, 0, Math.PI / 2, 0), 'paint');
     pb.box(0.006, t * 0.3, 0.012, P.red, M(cx + rw * 0.206, t * 0.08, 0.02, 0.5, 0, 0), 'paint');

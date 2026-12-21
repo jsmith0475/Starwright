@@ -115,9 +115,13 @@ export function outerSpec(craft, asm, targetId) {
 export function surfaceSpec(craft, asm, targetId, y, angle) {
   const t = craft.getPart(targetId), td = partDef(t.type), d = asmDef(asm);
   const py = Math.min(t.pos.y + td.h / 2, Math.max(t.pos.y - td.h / 2, y));
-  const pitch = asm.parts[0].pitch || 0, half = radialW(d) / 2;
+  // a lone surface part lies flush on a tapered surface (a capsule's cone): its own tilt comes on top of the slope
+  const slope = asm.parts.length === 1 ? craft.mountSlope(asm.parts[0].type, t.id, py) : 0;
+  const pitch = (asm.parts[0].pitch || 0) + slope, half = radialW(d) / 2;
   const o = outward(angle), dist = craft.radiusAt(t, py) + half * Math.cos(pitch);
-  return { parentId: t.id, node: 'radial', x: t.pos.x + o.x * dist, y: py + half * Math.sin(pitch), z: t.pos.z + o.z * dist, yaw: wrapPi(angle), mirror: false };
+  const spec = { parentId: t.id, node: 'radial', x: t.pos.x + o.x * dist, y: py + half * Math.sin(pitch), z: t.pos.z + o.z * dist, yaw: wrapPi(angle), mirror: false };
+  if (slope) spec.slope = slope;
+  return spec;
 }
 
 // ---------------------------------------------------------------------------------------------- symmetry
@@ -137,6 +141,8 @@ export const attach = (craft, asm, specs) => craft.attachAssembly(asm, specs);
 export const reroot = (craft, partId) => craft.reroot(partId);
 /** Slides a part and its subtree by (dx, dy, dz) in craft coords; symmetric counterparts follow in their own frames. */
 export const moveSubtree = (craft, partId, dx, dy, dz) => craft.moveSubtree(partId, dx, dy, dz);
+/** Slides a part and its subtree up or down by dy; a part on the side of a cone follows its surface in and out. */
+export const slideSubtree = (craft, partId, dy) => craft.slideSubtree(partId, dy);
 /** Turns a part and its subtree about its own axis (surface parts: about the parent's axis) by `ang` radians. */
 export const rotateSubtree = (craft, partId, ang) => craft.rotateSubtree(partId, ang);
 /** Tilts a childless surface part about its mount (pitch = dihedral, roll = incidence). */

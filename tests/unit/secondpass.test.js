@@ -911,3 +911,78 @@ test('stock craft: sixteen designs, original names, all buildable from parts.js,
   assert.ok(stock('Hearthstone Core').parts.filter(p => PARTS[p.type].dock).length >= 1);
   assert.equal(TUNING.GROUND_W > 0, true);
 });
+
+// ------------------------------------------------------------------ the Petrel dual-cycle engine
+function petrelCraft() {
+  const c = new Craft('Petrel test');
+  const [core] = c.setRoot('probe_facet');
+  const jet = c.attachStack('tank_jet_m200', core.id, 'bottom')[0];
+  const ox = c.attachStack('tank_ox_m400', jet.id, 'bottom')[0];
+  const eng = c.attachStack('eng_petrel', ox.id, 'bottom')[0];
+  c.autoStage();
+  return { c, jet, ox, eng };
+}
+const MIX_JET = 1 / 3.3, MIX_OX = 2.3 / 3.3;
+
+test('Petrel: breathing air it burns jet fuel alone; as a rocket jet fuel and oxidiser 1 : 2.3, from separate tanks', () => {
+  assert.equal(engineProp(PARTS.eng_petrel), 'jet');
+  assert.equal(engineProp(PARTS.eng_petrel, 1), 'jetox');
+  assert.equal(engineProp(PARTS.eng_goshawk), 'fuel', 'other engines are unchanged');
+  // on the ground at home: air mode
+  const { c, jet, ox, eng } = petrelCraft();
+  const w = new World();
+  const v = dropOn(w, c, home, new Vector3(1, 0.2, 0.3), 2);
+  const J0 = v.parts.get(jet.id).res.jet, O0 = v.parts.get(ox.id).res.ox;
+  v.ctrl.throttle = 1; w.stage();
+  run(w, 3, 1 / 30);
+  const pe = v.parts.get(eng.id);
+  assert.equal(pe.mode | 0, 0);
+  assert.ok(pe.thrust > 0, 'it pushes breathing air');
+  const dJ = J0 - v.parts.get(jet.id).res.jet, dO = O0 - v.parts.get(ox.id).res.ox;
+  assert.ok(dJ > 0, 'jet fuel burnt'); assert.ok(Math.abs(dO) < 1e-9, 'no oxidiser while breathing air');
+  // switch to rocket: both liquids, in proportion, each from its own tank
+  assert.ok(v.doAction(eng.id, 'engineMode', []));
+  assert.equal(pe.mode, 1);
+  const J1 = v.parts.get(jet.id).res.jet, O1 = v.parts.get(ox.id).res.ox;
+  run(w, 2, 1 / 30);
+  const bJ = J1 - v.parts.get(jet.id).res.jet, bO = O1 - v.parts.get(ox.id).res.ox;
+  assert.ok(bJ > 0 && bO > 0, 'rocket mode burns both');
+  assert.ok(Math.abs(bO / bJ - 2.3) < 1e-6, 'oxidiser to jet fuel 2.3 : 1, got ' + (bO / bJ));
+  // the mode survives a save
+  const back = World.fromJSON(JSON.parse(JSON.stringify(w.toJSON()))).vessels[0];
+  assert.equal(back.parts.get(eng.id).mode, 1);
+});
+
+test('Petrel: no air, no thrust breathing; as a rocket it works in vacuum until either liquid runs out', () => {
+  const { c, jet, ox, eng } = petrelCraft();
+  const w = new World();
+  const r = home.radius + 300000, s = Math.sqrt(home.gm / r);
+  const v = w.spawn(c, { pos: new Vector3(r, 0, 0), vel: new Vector3(0, 0, -s) });
+  v.ctrl.throttle = 1; w.stage();
+  run(w, 1, 0.05);
+  const pe = v.parts.get(eng.id);
+  assert.equal(pe.thrust, 0, 'nothing to breathe in orbit'); assert.ok(pe.flameout);
+  v.doAction(eng.id, 'engineMode', []);
+  run(w, 1, 0.05);
+  assert.ok(pe.thrust > 0 && !pe.flameout, 'rocket mode relights in vacuum');
+  // oxidiser gone: it stops, even with jet fuel left
+  v.parts.get(ox.id).res.ox = 0; v.updateResources();
+  run(w, 1, 0.05);
+  assert.equal(pe.thrust, 0); assert.ok(v.parts.get(jet.id).res.jet > 0, 'jet fuel left over');
+});
+
+test('Petrel: delta-v counts the rocket mode in the builder and in flight, with the liquids in separate tanks', () => {
+  const { c } = petrelCraft();
+  const st = c.stats();
+  const J = PARTS.tank_jet_m200.res.jet, O = PARTS.tank_ox_m400.res.ox;
+  const burnt = Math.min(J / MIX_JET, O / MIX_OX), m0 = c.mass(), m1 = m0 - burnt;
+  const dv = 330 * 9.80665 * Math.log(m0 / m1);
+  assert.ok(Math.abs(st[0].dvVac - dv) < dv * 0.01, `builder dv ${st[0].dvVac} vs ${dv}`);
+  assert.ok(st[0].jetThrust > 0, 'it leaves the ground as a jet');
+  const w = new World();
+  const r = home.radius + 300000, s = Math.sqrt(home.gm / r);
+  const v = w.spawn(c, { pos: new Vector3(r, 0, 0), vel: new Vector3(0, 0, -s) });
+  w.stage();
+  v.estimateDeltaV();
+  assert.ok(Math.abs(v.deltaV - dv) < dv * 0.02, `flight dv ${v.deltaV} vs ${dv} (counted in air-breathing mode too)`);
+});

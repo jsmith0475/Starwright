@@ -9,7 +9,7 @@ import { Vector3, Quaternion } from '../lib/three.module.min.js';
 import { Vessel, TUNING } from './vessel.js';
 import { STRUCT } from './structure.js';
 import { SYSTEM } from './bodies.js';
-import { G0, PARTS, PROP_MIX } from './parts.js';
+import { G0, PARTS, PROP_MIX, engineNow } from './parts.js';
 
 /** Reference conditions of the cases. */
 export const LOADCASE = {
@@ -52,7 +52,7 @@ function probe(v, ctrl) {
 function burnDown(v) {
   const draw = new Map();      // tank part → kg/s drawn from it
   for (const e of v.engines) {
-    const p = e.part, en = p.def.engine;
+    const p = e.part, en = engineNow(p.def, p.mode);
     if (!p.ignited || p.flameout) continue;
     const mdot = en.thrust * 1000 / (en.ispVac * G0);
     if (en.type === 'solid') { if (p.res.solid > 0) draw.set(p.id + ':solid', { t: p, k: 'solid', rate: mdot }); continue; }

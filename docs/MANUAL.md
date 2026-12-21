@@ -247,6 +247,11 @@ with 33 Peregrine engines and a ship with 6. Three things about it are new.
   the inner 13, then the centre 3; on the ship all 6, the three sea-level engines, then the three
   vacuum engines. Fewer engines burn less and push less. The ship's vacuum three alone are its
   most efficient setting once it is out of the air.
+- **Dual-cycle engine.** The Petrel (Faster Than Sound) breathes air up to Mach 5 and 28 km,
+  burning **jet fuel** alone from Jet Fuel Canisters. Press **=** and it becomes a rocket on the
+  same four bells, burning jet fuel with **oxidiser**, 2.3 kg of oxidiser to 1 of jet fuel; the two
+  may sit in separate tanks of the same section. It stops when either runs out. Breathing air it
+  needs air, so switch before the jet flames out. Delta-v counts it as the rocket it becomes.
 - **Hot staging.** Press Space at booster burn-out and the ship lights its engines first. The
   ring between the stages lets go 0.8 s later and stays on the booster.
 

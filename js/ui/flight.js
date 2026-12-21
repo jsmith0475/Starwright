@@ -40,8 +40,8 @@ const REASONS = {
   tower: 'It struck the catch tower.',
 };
 const TARGET_MODES = new Set(['target', 'antiTarget', 'relPrograde', 'relRetrograde']);
-const RES_NAME = { lox: 'liquid oxygen', ch4: 'methane', fuel: 'propellant', mono: 'monopropellant', elec: 'charge', xenon: 'xenon' };
-const RES_UNIT = { lox: 'kg', ch4: 'kg', fuel: 'kg', mono: 'kg', elec: 'EC', xenon: 'kg' };
+const RES_NAME = { lox: 'liquid oxygen', ch4: 'methane', fuel: 'propellant', jet: 'jet fuel', ox: 'oxidiser', mono: 'monopropellant', elec: 'charge', xenon: 'xenon' };
+const RES_UNIT = { lox: 'kg', ch4: 'kg', fuel: 'kg', jet: 'kg', ox: 'kg', mono: 'kg', elec: 'EC', xenon: 'kg' };
 const DOCK_ASSIST_RANGE = 1500;   // m: the docking assist takes over from here
 /** Guidance programs (the Autopilot panel): what the alert line and the toasts call them. */
 const PROGRAM_NAME = { ascent: 'Ascent assist', dock: 'Docking assist', takeoff: 'Take-off', hold: 'Heading and altitude hold', land: 'Runway landing',
@@ -599,7 +599,9 @@ export function createFlightScreen(app) {
       for (const p of list) v.doAction(p.id, 'engineMode', []);
       app.audio.play('switch');
       const p = list[0], en = p.def.engine;
-      toast((list.length > 1 ? 'Engines: ' : en.count + ' engine cluster: ') + en.modes[p.mode || 0].name, 'info');
+      // a dual-cycle engine names itself; a cluster says how many bells it has
+      const who = list.length > 1 ? 'Engines: ' : en.rings ? en.count + ' engine cluster: ' : p.def.name + ': ';
+      toast(who + en.modes[p.mode || 0].name, 'info');
       if (hud) hud.invalidate();
     },
     /** G: landing legs and retractable wheels together. */
@@ -2125,7 +2127,7 @@ export function createFlightScreen(app) {
       let kind = 'liquid', best = 0;
       if (lvl > 0) for (const e of v.engines || []) {
         const p = e.part; if (!p.ignited || p.flameout) continue;
-        const k = engineKind(p.def), w = (p.def.engine.thrust || p.def.engine.thrustVac || 1) * (k === 'solid' && !(p.res.solid > 0) ? 0 : 1);
+        const k = engineKind(p.def, p.mode), w = (p.def.engine.thrust || p.def.engine.thrustVac || 1) * (k === 'solid' && !(p.res.solid > 0) ? 0 : 1);
         if (w > best) { best = w; kind = k; }
       }
       const atm = clamp(v.body.pressureAtm(Math.max(0, v.altitude)), 0, 1);

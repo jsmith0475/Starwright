@@ -6,7 +6,7 @@
 // in LOCAL axes. A part's world position is  pos + q·(part.pos − com).
 // Torque command axes (local): x = pitch, y = roll, z = −yaw.
 import { Vector3, Quaternion, Matrix4 } from '../lib/three.module.min.js';
-import { partDef, currentPartId, engineThrust, engineIsp, engineNow, PROP_MIX, G0, airRating } from './parts.js';
+import { partDef, currentPartId, engineThrust, engineIsp, engineNow, rocketMode, PROP_MIX, POOLED_MIX, G0, airRating } from './parts.js';
 import { Orbit } from './orbit.js';
 import { SYSTEM } from './bodies.js';
 import { BOULDERS, bouldersNear, boulderProbe, boulderAt } from './boulders.js';
@@ -223,10 +223,12 @@ const j3 = v => ({ x: v.x, y: v.y, z: v.z });
 const defaultCtrl = () => ({ pitch: 0, yaw: 0, roll: 0, throttle: 0, tx: 0, ty: 0, tz: 0, sas: false, sasMode: 'hold', rcs: false,
   brake: false, drive: 0, steer: 0, lights: false });
 
-/** Propellant an engine burns: 'solid' | 'xenon' | 'fuel', or a named mix of two liquids ('methalox': PROP_MIX). */
-export function engineProp(def) {
-  const t = def.engine && def.engine.type;
-  if (def.engine && def.engine.prop) return def.engine.prop;
+/** Propellant an engine burns in `mode` (a dual-cycle engine burns another in each): 'solid' | 'xenon' | 'fuel' |
+ *  'jet', or a named mix of two liquids ('methalox', 'jetox': PROP_MIX). */
+export function engineProp(def, mode = 0) {
+  if (!def.engine) return 'fuel';
+  const en = engineNow(def, mode), t = en.type;
+  if (en.prop) return en.prop;
   return t === 'solid' ? 'solid' : t === 'ion' ? 'xenon' : 'fuel';
 }
 /** Kilograms of propellant `prop` a part (or a part definition's `res`) can give. For a mix that is what its two
@@ -246,6 +248,48 @@ export function propTake(res, prop, kg) {
 }
 /** Empty `res` of propellant `prop` as far as an engine can: a mix stops at the first liquid to run out. */
 function propDrain(res, prop) { if (PROP_MIX[prop]) propTake(res, prop, propIn(res, prop)); else res[prop] = 0; }
+// ---- an engine's feed: the tanks of its section. A pooled mix (POOLED_MIX: jet fuel and oxidiser) takes each of its
+// liquids from whichever tanks hold it; every other propellant comes out of tanks that hold all of it.
+/** Can this part (or a definition's res) feed `prop`? For a pooled mix, holding any one of its liquids is enough. */
+export function feedsProp(res, prop) {
+  if (POOLED_MIX.has(prop)) { for (const k in PROP_MIX[prop]) if ((res[k] || 0) > 0) return true; return false; }
+  return propIn(res, prop) > 0;
+}
+/** Kilograms of `prop` the tanks can give together (`full`: their capacity instead of what they hold now). */
+export function feedAvail(tanks, prop, full = false) {
+  if (POOLED_MIX.has(prop)) {
+    const mix = PROP_MIX[prop]; let a = Infinity;
+    for (const k in mix) { let sum = 0; for (const t of tanks) sum += (full ? t.def.res : t.res)[k] || 0; a = Math.min(a, sum / mix[k]); }
+    return a > 1e-9 ? a : 0;
+  }
+  let sum = 0;
+  for (const t of tanks) sum += propIn(full ? t.def.res : t.res, prop);
+  return sum;
+}
+/** Take `kg` of resource `k` from the tanks that hold it, in even shares (a tank that runs dry passes its share on). */
+function takeEven(tanks, prop, kg) {
+  let rem = kg, n = 0;
+  for (const t of tanks) if (propIn(t.res, prop) > 0) n++;
+  for (let pass = 0; pass < 4 && rem > 1e-12 && n > 0; pass++) {
+    const share = rem / n;
+    n = 0;
+    for (const t of tanks) {
+      const f = propIn(t.res, prop);
+      if (f <= 0) continue;
+      if (f <= share) { rem -= f; propDrain(t.res, prop); } else { rem -= share; propTake(t.res, prop, share); n++; }
+    }
+  }
+}
+/** Take `kg` of `prop` from the tanks (a pooled mix: each liquid in its share, from the tanks that hold it). */
+export function feedTake(tanks, prop, kg) {
+  if (POOLED_MIX.has(prop)) { const mix = PROP_MIX[prop]; for (const k in mix) takeEven(tanks, k, kg * mix[k]); return; }
+  takeEven(tanks, prop, kg);
+}
+/** Empty the tanks of `prop` as far as an engine can (a mix stops at the first liquid to run out). */
+export function feedDrain(tanks, prop) {
+  if (POOLED_MIX.has(prop)) feedTake(tanks, prop, feedAvail(tanks, prop));
+  else for (const t of tanks) propDrain(t.res, prop);
+}
 /** Does this body have an atmosphere jets can breathe? */
 export function hasOxygen(body) { return !!(body && body.atmo && body.atmo.oxygen); }
 /**
@@ -856,12 +900,14 @@ export class Vessel {
     for (const p of list) {
       if (!p.def.engine) continue;
       const tanks = [];
-      const prop = engineProp(p.def);
-      if (p.def.engine.type !== 'solid') {
+      // every propellant the engine can burn (a dual-cycle engine: one per mode); `prop` follows its mode
+      const en = p.def.engine, props = [engineProp(p.def)];
+      if (en.modes && !en.rings) for (let m = 1; m < en.modes.length; m++) props.push(engineProp(p.def, m));
+      if (en.type !== 'solid') {
         const seen = new Set([p.id]), queue = [p];
         for (let i = 0; i < queue.length; i++) {
           const cur = queue[i];
-          if (propIn(cur.def.res, prop) > 0) tanks.push(cur);
+          if (props.some(pr => feedsProp(cur.def.res, pr))) tanks.push(cur);
           for (const id of cur.links) {
             if (seen.has(id)) continue;
             const n = parts.get(id);
@@ -870,7 +916,7 @@ export class Vessel {
           }
         }
       }
-      this._engines.push({ part: p, tanks, prop });
+      this._engines.push({ part: p, tanks, get prop() { return engineProp(p.def, p.mode); } });
     }
     if (!parts.has(this.controlId)) {
       const c = this._commands[0];
@@ -1360,7 +1406,7 @@ export class Vessel {
     if (!(moved > 0)) return 0;
     a.res[resource] -= moved; b.res[resource] += moved;
     if (resource !== 'elec') this._updateMass(true);
-    for (const e of this._engines) if (e.part.flameout && e.part.def.engine.type !== 'solid' && e.tanks.some(t => propIn(t.res, e.prop) > 0)) e.part.flameout = false;
+    for (const e of this._engines) if (e.part.flameout && e.part.def.engine.type !== 'solid' && feedAvail(e.tanks, e.prop) > 0) e.part.flameout = false;
     this.updateResources();
     this.estimateDeltaV();
     return moved;
@@ -2194,7 +2240,8 @@ export class Vessel {
     for (let i = 0; i <= 120; i++) t[i] = this.axialDragAt(i / 10, tailFirst);
     return t;
   }
-  /** Choose which rings of a cluster engine burn (an index into its def.engine.modes; 0 is all of them). */
+  /** Choose an engine's mode (an index into its def.engine.modes): which rings of a cluster burn (0 is all of them),
+   *  or how a dual-cycle engine burns (0 breathing air, 1 as a rocket). */
   setEngineMode(partId, mode, ev = []) {
     const p = this.parts.get(partId), en = p && p.def.engine;
     if (!en || !en.modes || !en.modes[mode] || (p.mode || 0) === mode) return false;
@@ -2209,8 +2256,8 @@ export class Vessel {
       const p = e.part;
       if (!p.ignited || p.flameout) continue;
       if (p.def.engine.type === 'solid') { if (p.res.solid > 0) return true; continue; }
-      if (p.def.engine.type === 'jet' && !(p._jf > 0) && p._jf !== undefined) continue;
-      if (this.ctrl.throttle > 0) for (const t of e.tanks) if (propIn(t.res, e.prop) > 0) return true;
+      if (engineNow(p.def, p.mode).type === 'jet' && !(p._jf > 0) && p._jf !== undefined) continue;
+      if (this.ctrl.throttle > 0 && feedAvail(e.tanks, e.prop) > 0) return true;
     }
     return false;
   }
@@ -2220,7 +2267,7 @@ export class Vessel {
     for (const e of this._engines) {
       const p = e.part, en = engineNow(p.def, p.mode);
       if (!p.ignited) continue;
-      const fed = en.type === 'solid' ? p.res.solid > 0 : e.tanks.some(t => propIn(t.res, e.prop) > 0);
+      const fed = en.type === 'solid' ? p.res.solid > 0 : feedAvail(e.tanks, e.prop) > 0;
       if (!fed) continue;
       if (en.type === 'jet') {       // a jet only counts where it can breathe
         const jf = p._jf === undefined ? jetFactor(p.def, this.body, this.altitude || 0, this.mach || 0) : p._jf;
@@ -2437,8 +2484,7 @@ export class Vessel {
             continue;
           }
         }
-        let avail = 0;
-        for (const t of e.tanks) avail += propIn(t.res, prop);
+        const avail = feedAvail(e.tanks, prop);
         if (avail <= 0) {
           if (throttle > 0 && !p.flameout) { p.flameout = true; ev.push({ type: 'flameout', vessel: this, part: p }); }
           continue;
@@ -2458,21 +2504,11 @@ export class Vessel {
         let got;
         if (avail <= need) {
           got = avail;
-          for (const t of e.tanks) propDrain(t.res, prop);
+          feedDrain(e.tanks, prop);
           p.flameout = true; ev.push({ type: 'flameout', vessel: this, part: p });
         } else {
           got = need;
-          let rem = need, n = 0;
-          for (const t of e.tanks) if (propIn(t.res, prop) > 0) n++;
-          for (let pass = 0; pass < 4 && rem > 1e-12 && n > 0; pass++) {
-            const share = rem / n;
-            n = 0;
-            for (const t of e.tanks) {
-              const f = propIn(t.res, prop);
-              if (f <= 0) continue;
-              if (f <= share) { rem -= f; propDrain(t.res, prop); } else { rem -= share; propTake(t.res, prop, share); n++; }
-            }
-          }
+          feedTake(e.tanks, prop, need);
         }
         level = need > 0 ? throttle * power * got / need : 0;
         burned = true;
@@ -4297,16 +4333,22 @@ export class Vessel {
     const parts = this.parts;
     let alive = new Set(parts.keys());
     const fuel = new Map(), solid = new Map(), xen = new Map(), ignited = new Set();
+    // jet fuel and oxidiser per part, and the pooled feeds that burn them ('P' + section key → { sec, prop })
+    const liq = { jet: new Map(), ox: new Map() }, pools = new Map();
     let mass = 0;
     for (const p of this._list) {
       mass += p.mass || (p.def.mass * 1000);
       if (p.res.fuel) fuel.set(p.id, p.res.fuel);
+      if (p.res.jet) liq.jet.set(p.id, p.res.jet);
+      if (p.res.ox) liq.ox.set(p.id, p.res.ox);
       if (p.res.lox && p.res.ch4) { const mx = propIn(p.res, 'methalox'); if (mx > 0) fuel.set(p.id + 0.5, mx); }   // key id + ½: the two liquids as one
       if (p.res.xenon) xen.set(-p.id, p.res.xenon);
       if (p.res.solid) solid.set(p.id, p.res.solid);
       if (p.ignited) ignited.add(p.id);
     }
-    const partMass = id => { const p = parts.get(id); const mx = fuel.get(id + 0.5); return p.mass - (p.res.fuel || 0) - (p.res.solid || 0) - (p.res.xenon || 0) + (fuel.get(id) || 0) + (solid.get(id) || 0) + (xen.get(-id) || 0) + (mx !== undefined ? mx - propIn(p.res, 'methalox') : 0); };
+    const partMass = id => { const p = parts.get(id); const mx = fuel.get(id + 0.5); return p.mass - (p.res.fuel || 0) - (p.res.solid || 0) - (p.res.xenon || 0) - (p.res.jet || 0) - (p.res.ox || 0) + (fuel.get(id) || 0) + (solid.get(id) || 0) + (xen.get(-id) || 0) + (liq.jet.get(id) || 0) + (liq.ox.get(id) || 0) + (mx !== undefined ? mx - propIn(p.res, 'methalox') : 0); };
+    const poolAvail = key => { const { sec, prop } = pools.get(key), mix = PROP_MIX[prop]; let a = Infinity; for (const k in mix) { let sum = 0; for (const id of sec) sum += liq[k].get(id) || 0; a = Math.min(a, sum / mix[k]); } return a > 1e-9 ? a : 0; };
+    const poolTake = (key, kg) => { const { sec, prop } = pools.get(key), mix = PROP_MIX[prop]; for (const k in mix) { let sum = 0; for (const id of sec) sum += liq[k].get(id) || 0; if (!(sum > 0)) continue; const f = Math.min(1, kg * mix[k] / sum); for (const id of sec) { const v = liq[k].get(id); if (v) liq[k].set(id, v * (1 - f) < 1e-6 ? 0 : v * (1 - f)); } } };
     const comp = (start, blocked, within) => {
       const seen = new Set();
       if (!within.has(start) || blocked.has(start)) return seen;
@@ -4329,15 +4371,18 @@ export class Vessel {
       for (const e of this._engines) {
         const p = e.part;
         if (!ignited.has(p.id) || !alive.has(p.id)) continue;
-        const en = engineNow(p.def, p.mode), mdot = en.thrust * 1000 / (en.ispVac * G0);
+        // a dual-cycle engine counts as the rocket it becomes, whatever mode it is in now
+        const rm = rocketMode(p.def), mode = rm >= 0 ? rm : p.mode, prop = engineProp(p.def, mode);
+        const en = engineNow(p.def, mode), mdot = en.thrust * 1000 / (en.ispVac * G0);
         if (en.type === 'jet') continue;      // air-breathers do not count towards vacuum delta-v
         if (en.type === 'solid') { if ((solid.get(p.id) || 0) > 1e-9) list.push({ id: p.id, F: en.thrust * 1000, mdot, tanks: null }); }
         else {
           const sec = comp(p.id, decs, alive);
           const tanks = [];
           // tank keys: +id for fuel, −id for xenon (both live in the `fuel` bookkeeping below)
-          if (e.prop === 'xenon') { for (const id of sec) if ((xen.get(-id) || 0) > 1e-9) tanks.push(-id); }
-          else if (e.prop === 'methalox') { for (const id of sec) if ((fuel.get(id + 0.5) || 0) > 1e-9) tanks.push(id + 0.5); }
+          if (POOLED_MIX.has(prop)) { const key = 'P' + Math.min(...sec) + prop; pools.set(key, { sec, prop }); if (poolAvail(key) > 1e-9) tanks.push(key); }
+          else if (prop === 'xenon') { for (const id of sec) if ((xen.get(-id) || 0) > 1e-9) tanks.push(-id); }
+          else if (prop === 'methalox') { for (const id of sec) if ((fuel.get(id + 0.5) || 0) > 1e-9) tanks.push(id + 0.5); }
           else for (const id of sec) if ((fuel.get(id) || 0) > 1e-9) tanks.push(id);
           if (tanks.length) list.push({ id: p.id, F: en.thrust * 1000, mdot, tanks });
         }
@@ -4374,8 +4419,11 @@ export class Vessel {
           if (!e.tanks) dt = Math.min(dt, solid.get(e.id) / e.mdot);
           else for (const t of e.tanks) drain.set(t, (drain.get(t) || 0) + e.mdot / e.tanks.length);
         }
-        for (const [id, rate] of drain) dt = Math.min(dt, (id < 0 ? xen : fuel).get(id) / rate);
-        for (const [id, rate] of drain) { const st = id < 0 ? xen : fuel; const left = st.get(id) - rate * dt; st.set(id, left < 1e-6 ? 0 : left); }
+        for (const [id, rate] of drain) dt = Math.min(dt, (typeof id === 'string' ? poolAvail(id) : (id < 0 ? xen : fuel).get(id)) / rate);
+        for (const [id, rate] of drain) {
+          if (typeof id === 'string') { poolTake(id, rate * dt); continue; }
+          const st = id < 0 ? xen : fuel; const left = st.get(id) - rate * dt; st.set(id, left < 1e-6 ? 0 : left);
+        }
         for (const e of eng) if (!e.tanks) { const left = solid.get(e.id) - e.mdot * dt; solid.set(e.id, left < 1e-6 ? 0 : left); }
         const m1 = mass - mdot * dt;
         if (!(m1 > 0)) break;

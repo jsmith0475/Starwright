@@ -81,19 +81,34 @@ test('topOnly parts only go on top, and nothing stacks on them', () => {
   assert.deepEqual(c.attachRadial('fin', chute.id, chute.pos.y, 0), []);  // chute has no attach surface
 });
 
-test('radiusAt interpolates tapered parts; radial attach uses it', () => {
+// The Acorn capsule as its model draws it: a straight skirt (radius .625) up to y −.451, a cone, a straight neck
+// (radius .32) from y .44 (h 1.1, centre at y 0). See surfaceProfile in parts.js.
+const ACORN = { ya: -0.55 + 0.099, yb: 0.55 - 0.11 };
+const acornR = y => 0.625 + (0.32 - 0.625) * (Math.min(ACORN.yb, Math.max(ACORN.ya, y)) - ACORN.ya) / (ACORN.yb - ACORN.ya);
+const ACORN_SLOPE = Math.atan2(0.625 - 0.32, ACORN.yb - ACORN.ya);
+
+test('radiusAt follows the side of tapered parts as drawn; radial attach uses it', () => {
   const c = new Craft();
   const [pod] = c.setRoot('pod_acorn');                 // h 1.1, rBottom .625, rTop .32
   near(c.radiusAt(pod, -0.55), 0.625);
   near(c.radiusAt(pod, 0.55), 0.32);
-  near(c.radiusAt(pod, 0), (0.625 + 0.32) / 2);
+  near(c.radiusAt(pod, -0.5), 0.625, 1e-12, 'the skirt is straight');
+  near(c.radiusAt(pod, 0.5), 0.32, 1e-12, 'so is the neck');
+  near(c.radiusAt(pod, 0), acornR(0));
   near(c.radiusAt(pod, 5), 0.32);                       // clamped
   near(c.radiusAt(pod, -5), 0.625);
-  const y = 0.275, a = 0.7;                             // three quarters of the way up
-  const r = 0.625 + (0.32 - 0.625) * 0.75;
+  near(c.surfaceSlope(pod, -0.5), 0); near(c.surfaceSlope(pod, 0.5), 0); near(c.surfaceSlope(pod, 0), ACORN_SLOPE);
+  // a part without a profile (an adapter) is one straight taper
+  const n = new Craft(); const [ad] = n.setRoot('adapter_lm'); const nd = partDef('adapter_lm');
+  near(n.radiusAt(ad, 0), (nd.rBottom + nd.rTop) / 2);
+  near(n.surfaceSlope(ad, 0), Math.atan2(nd.rBottom - nd.rTop, nd.h));
+  const y = 0.275, a = 0.7;                             // high on the cone
+  const r = acornR(y);
   const [th] = c.attachRadial('sci_thermo', pod.id, y, a);
-  const d = r + 0.12 / 2;
-  near(th.pos.x, Math.cos(a) * d); near(th.pos.z, -Math.sin(a) * d); near(th.pos.y, y);
+  // it lies flush on the cone: pitched by the cone's half-angle, its centre half its width out along the surface normal
+  const slope = ACORN_SLOPE, d = r + 0.12 / 2 * Math.cos(slope);
+  near(th.pitch, slope);
+  near(th.pos.x, Math.cos(a) * d); near(th.pos.z, -Math.sin(a) * d); near(th.pos.y, y + 0.12 / 2 * Math.sin(slope));
   assert.equal(th.rot, a); assert.equal(th.node, 'radial'); assert.equal(th.parent, pod.id); assert.equal(th.sym, 0);
   // straight tank
   const [tank] = c.attachStack('tank_m200', pod.id, 'bottom');
@@ -542,6 +557,7 @@ test('stock crafts meet their requirements', () => {
 // ------------------------------------------------------------------ round 2: orientation, assemblies, design metadata
 import { partQuat, partAxis, isTilted, flipAssembly, assemblyLayout, closedNode } from '../../js/core/craft.js';
 import { partActions } from '../../js/core/vessel.js';
+import { surfaceSpec } from '../../js/ui/builder/asm.js';
 
 test('parts without flip / pitch / roll keep their old JSON shape and point straight up', () => {
   const { c, eng } = simpleRocket();
@@ -724,4 +740,84 @@ test('flipAssembly turns an assembly end for end and twice is the identity', () 
   near(lay[0].x, 1); near(lay[0].y, 2);
   const fin = orig.parts.findIndex(p => p.type === 'fin');
   near(lay[fin].roll, -0.1); near(lay[fin].z, 3 - orig.parts[fin].pos.z);
+});
+
+test('surface parts lie flush on a tapered part: placing, picking up and putting back keep them flush', () => {
+  const c = new Craft();
+  const [pod] = c.setRoot('pod_acorn');                 // narrows upward: h 1.1, rBottom .625, rTop .32
+  const slope = ACORN_SLOPE;
+  near(c.surfaceSlope(pod), slope);
+  const [tank] = c.attachStack('tank_m200', pod.id, 'bottom');
+  assert.equal(c.surfaceSlope(tank), 0, 'a cylinder has no slope');
+  assert.equal(c.mountSlope('tank_m100', pod.id), 0, 'stack parts mounted on the side stay upright');
+  // the builder's spec and the placed part agree, and the held part keeps no slope of its own
+  const one = new Craft(); const [base] = one.setRoot('tank_m200');
+  const asm = one.assemblyOf(one.attachRadial('sci_thermo', base.id, 0, 0)[0].id);   // as the catalogue hands it out
+  const spec = surfaceSpec(c, asm, pod.id, 0.2, 0.4);
+  near(spec.slope, slope);
+  const [th] = c.attachAssembly(asm, [spec]);
+  near(th.pitch, slope);
+  const ref = c.attachRadial('sci_thermo', pod.id, 0.2, 0.4)[0];
+  near(th.pos.x, ref.pos.x); near(th.pos.y, ref.pos.y); near(th.pos.z, ref.pos.z); near(ref.pitch, slope);
+  // picked up it holds no tilt; tilted by hand the tilt comes on top of the slope and survives a round trip
+  assert.equal(c.assemblyOf(th.id).parts[0].pitch, undefined);
+  c.tiltPart(th.id, 0.2, 0);
+  near(th.pitch, slope + 0.2);
+  const held = c.detachSubtree(th.id).asm;
+  near(held.parts[0].pitch, 0.2);
+  const [back] = c.attachAssembly(held, [surfaceSpec(c, held, pod.id, 0.2, 0.4)]);
+  near(back.pitch, slope + 0.2);
+  // a part placed before parts followed the slope (standing straight out) is taken as flush when picked up
+  back.pitch = 0; delete back.pitch;
+  assert.equal(c.assemblyOf(back.id).parts[0].pitch, undefined);
+  // a pod on end for end slopes the other way
+  const f = new Craft(); const [r] = f.setRoot('tank_m200'); const [up] = f.attachStack('pod_acorn', r.id, 'bottom', { flip: true });
+  near(f.surfaceSlope(up), -slope);
+});
+
+test('the move tool slides a surface part along a cone: it stays on the surface and stays flush', () => {
+  const c = new Craft();
+  const [pod] = c.setRoot('pod_acorn');                 // narrows upward: h 1.1, rBottom .625, rTop .32 (centre at y 0)
+  const slope = ACORN_SLOPE, half = 0.12 / 2;
+  const surf = acornR;
+  const parts = c.attachRadial('sci_thermo', pod.id, -0.2, 0.7, 3);   // three copies round the cone
+  const th = parts[0];
+  const axisDist = p => Math.hypot(p.pos.x - pod.pos.x, p.pos.z - pod.pos.z);
+  const mountY = p => p.pos.y - half * Math.sin(p.pitch || 0);
+  // up the cone: in by the narrowing of the surface, every copy, tilt unchanged
+  c.slideSubtree(th.id, 0.3);
+  for (const p of parts) {
+    near(mountY(p), 0.1, 1e-9);
+    near(axisDist(p), surf(0.1) + half * Math.cos(slope), 1e-9, 'on the surface at its new height');
+    near(p.pitch, slope);
+  }
+  // without the slide it would float off: a plain vertical move keeps the old distance
+  const before = axisDist(th);
+  c.moveSubtree(th.id, 0, -0.3, 0); c.moveSubtree(th.id, 0, 0.3, 0);
+  near(axisDist(th), before);
+  // sliding back undoes it exactly
+  c.slideSubtree(th.id, -0.3);
+  near(axisDist(th), surf(-0.2) + half * Math.cos(slope), 1e-12); near(mountY(th), -0.2, 1e-12);
+  // a sideways offset is kept: the part moves in along the same line through the axis
+  c.moveSubtree(th.id, Math.cos(0.7) * 0.05, 0, -Math.sin(0.7) * 0.05);
+  const off = axisDist(th) - surf(-0.2);
+  c.slideSubtree(th.id, 0.2);
+  near(axisDist(th) - surf(0), off, 1e-9);
+  // off the cone onto the straight skirt: it stands straight out there, keeping a tilt of its own, and comes back
+  const k = new Craft(); const [pk] = k.setRoot('pod_acorn');
+  const [g] = k.attachRadial('sci_baro', pk.id, -0.2, 0.3);
+  k.tiltPart(g.id, 0.1, 0);
+  near(g.pitch, slope + 0.1);
+  const dist = q => Math.hypot(q.pos.x, q.pos.z) - half * Math.cos(q.pitch || 0);   // the mount point's distance from the axis
+  k.slideSubtree(g.id, -0.3);
+  near(mountY(g), -0.5, 1e-12); near(g.pitch, 0.1, 1e-12, 'the skirt is straight: only the hand tilt is left');
+  near(dist(g), 0.625, 1e-12, 'on the skirt');
+  k.slideSubtree(g.id, 0.3);
+  near(mountY(g), -0.2, 1e-12); near(g.pitch, slope + 0.1, 1e-12); near(dist(g), surf(-0.2), 1e-12);
+  // on a cylinder it is a plain vertical move
+  const t = new Craft(); const [tank] = t.setRoot('tank_m200');
+  const [s] = t.attachRadial('sci_thermo', tank.id, 0, 1.1);
+  const x0 = s.pos.x, z0 = s.pos.z, y0 = s.pos.y;
+  t.slideSubtree(s.id, 0.25);
+  near(s.pos.x, x0); near(s.pos.z, z0); near(s.pos.y, y0 + 0.25);
 });

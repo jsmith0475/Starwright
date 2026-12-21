@@ -29,6 +29,9 @@ export const SIZES = { S: 0.3125, M: 0.625, L: 1.25, XL: 1.875, XXL: 2.8125 };
 //   shape 'pylon' (attach.outer without a decoupler): a fixed hardpoint; a stack part (a jet, a pod, a tank) mounts
 //   on its outer face exactly like a booster on a radial clamp, shares fuel with the craft and never separates.
 // Methane and oxygen (docs/SHEARWATER.md):
+//   res.jet, res.ox (kg)        jet fuel and oxidiser, in tanks of their own. The Petrel dual-cycle engine burns jet fuel
+//                              alone while it breathes air, and both ('jetox', PROP_MIX) as a rocket; the two may sit in
+//                              different tanks (POOLED_MIX). No other engine uses them.
 //   res.lox, res.ch4 (kg)      two real liquids. An engine with engine.prop: 'methalox' burns them together in the
 //                              proportion PROP_MIX.methalox (3.6 to 1 by mass) and stops when either runs out.
 //   engine.rings: [{ n, thrust (kN, vacuum, EACH engine), ispVac, ispAtm, gimbal }]   a cluster drawn bell by bell
@@ -107,6 +110,16 @@ const defs = [
   { id: 'tank_m800', name: 'Canister M-800', cat: 'tanks', tech: 'propulsion', cost: 800, mass: 0.5, size: 'M',
     shape: 'tank', h: 7.5, r: 0.625, attach: STACK, res: { fuel: 4000 }, tolerance: 6, maxTemp: 1300,
     desc: 'Tall. Very tall.' },
+  // jet fuel and oxidiser, each in its own canister (for the Petrel; other engines burn propellant from the Canisters)
+  { id: 'tank_jet_m200', name: 'Jet Fuel Canister J-200', cat: 'tanks', tech: 'aviation', cost: 300, mass: 0.125, size: 'M',
+    shape: 'tank', h: 1.875, r: 0.625, attach: STACK, res: { jet: 1000 }, tolerance: 6, maxTemp: 1300,
+    desc: 'Jet fuel only. The Petrel burns it alone while it breathes air, and with oxidiser as a rocket.' },
+  { id: 'tank_ox_m200', name: 'Oxidiser Canister X-200', cat: 'tanks', tech: 'supersonic_flight', cost: 320, mass: 0.125, size: 'M',
+    shape: 'tank', h: 1.875, r: 0.625, attach: STACK, res: { ox: 1000 }, tolerance: 6, maxTemp: 1300,
+    desc: 'Oxidiser for the Petrel in rocket mode: 2.3 kg of it for every kg of jet fuel.' },
+  { id: 'tank_ox_m400', name: 'Oxidiser Canister X-400', cat: 'tanks', tech: 'supersonic_flight', cost: 580, mass: 0.25, size: 'M',
+    shape: 'tank', h: 3.75, r: 0.625, attach: STACK, res: { ox: 2000 }, tolerance: 6, maxTemp: 1300,
+    desc: 'Two tonnes of oxidiser for a long climb out of the air on rocket power.' },
   { id: 'tank_l1600', name: 'Drum L-1600', cat: 'tanks', tech: 'heavy', cost: 1550, mass: 1.0, size: 'L',
     shape: 'tank', h: 3.75, r: 1.25, attach: STACK, res: { fuel: 8000 }, tolerance: 6, maxTemp: 1300,
     desc: 'A big drum for big ambitions.' },
@@ -413,6 +426,14 @@ const defs = [
     engine: { type: 'jet', thrust: 120, ispVac: 6400, ispAtm: 6400, gimbal: 0, jet: { maxAlt: 13000, maxMach: 1.1 } },
     tolerance: 8, maxTemp: 1800,
     desc: 'A dependable air-breathing engine. Sips fuel, hates thin air.' },
+  // dual-cycle: breathes air low down on jet fuel alone, then burns jet fuel with its own oxidiser, through the same
+  // four bells. engine.* are the air-breathing figures (mode 0); modes[1] overrides them for the rocket (engineNow).
+  { id: 'eng_petrel', name: 'Petrel Dual-Cycle Engine', cat: 'engines', tech: 'supersonic_flight', cost: 6000, mass: 2.0, size: 'M',
+    shape: 'engine', variant: 'dualcycle', h: 2.6, r: 0.625, attach: STACK,
+    engine: { type: 'jet', prop: 'jet', thrust: 180, ispVac: 3000, ispAtm: 3000, gimbal: 2, jet: { maxAlt: 28000, maxMach: 5 },
+      modes: [{ name: 'Air-breathing' }, { name: 'Rocket', type: 'liquid', prop: 'jetox', thrust: 180, ispVac: 330, ispAtm: 280, gimbal: 2 }] },
+    tolerance: 8, maxTemp: 2200,
+    desc: 'Breathes air on jet fuel alone up to Mach 5, then carries on as a rocket on jet fuel and oxidiser, through the same four bells.' },
   { id: 'jet_shrike', name: 'Shrike Ramjet', cat: 'engines', tech: 'supersonic_flight', cost: 4800, mass: 1.9, size: 'M',
     shape: 'engine', variant: 'ramjet', h: 2.4, r: 0.625, attach: STACK,
     engine: { type: 'jet', thrust: 310, ispVac: 3400, ispAtm: 3400, gimbal: 1, jet: { maxAlt: 25000, maxMach: 3.4 } },
@@ -837,6 +858,18 @@ const defs = [
 ];
 
 const DEFAULT_DRAG = { top: 0.9, bottom: 0.9, side: 0.5 };
+/** Height of a capsule's straight skirt (bottom) and neck (top) around its cone; the model is drawn from these. */
+export function capsuleBands(h) { return { skirt: Math.min(0.2, Math.max(0.05, h * 0.09)), neck: Math.min(0.24, Math.max(0.06, h * 0.1)) }; }
+/**
+ * The outline of a stack part's side as its model draws it, for parts where a straight taper from rBottom to rTop
+ * would be wrong: [[y, r], ...] from bottom to top in the part's own frame (y −h/2 … h/2, unflipped), straight between
+ * points. A capsule is a cylinder skirt, a cone, then a cylinder neck. null: a straight taper over the whole height.
+ */
+export function surfaceProfile(def) {
+  if (!def || def.shape !== 'capsule' || def.variant === 'can' || def.variant === 'ogive' || !(def.h > 0)) return null;
+  const { skirt, neck } = capsuleBands(def.h), y0 = -def.h / 2, y1 = def.h / 2;
+  return [[y0, def.rBottom], [y0 + skirt, def.rBottom], [y1 - neck, def.rTop], [y1, def.rTop]];
+}
 /** Totals of the rings `lit` (indices) of a cluster engine: { n, thrust (kN, vacuum), ispVac, ispAtm, gimbal (degrees,
  *  weighted by thrust: the steering the whole cluster gets from the rings that swivel) }. */
 export function ringTotals(engine, lit) {
@@ -847,13 +880,28 @@ export function ringTotals(engine, lit) {
   }
   return { n, thrust: F, ispVac: mdot > 0 ? F / mdot : 0, ispAtm: mdot > 0 ? Fa / mdot : 0, gimbal: F > 0 ? g / F : 0 };
 }
-/** The figures an engine part burns with now: its own, or for a cluster those of the rings its mode has lit. */
+/**
+ * The figures an engine part burns with now: its own (mode 0), for a cluster those of the rings its mode has lit, and
+ * for a dual-cycle engine its mode's own figures over the engine's (type, prop, thrust, isp, gimbal, jet).
+ */
 export function engineNow(def, mode) {
   const e = def.engine;
-  if (!e.rings || !mode) return e;
+  if (!e.modes || !mode) return e;
   const m = e.modes[mode];
   if (!m) return e;
-  return m._t || (m._t = Object.freeze({ ...ringTotals(e, m.rings), type: e.type, prop: e.prop }));
+  if (m._t) return m._t;
+  if (e.rings) return (m._t = Object.freeze({ ...ringTotals(e, m.rings), type: e.type, prop: e.prop }));
+  const { name, _t, ...own } = m; void name; void _t;
+  const t = { ...e, ...own };
+  delete t.modes;
+  if (t.type !== 'jet') delete t.jet;
+  return (m._t = Object.freeze(t));
+}
+/** The mode of a dual-cycle engine that burns as a rocket (its delta-v counts), or −1 for any other engine. */
+export function rocketMode(def) {
+  const e = def && def.engine;
+  if (!e || !e.modes || e.rings || e.type !== 'jet') return -1;
+  return e.modes.findIndex((m, i) => i > 0 && m.type && m.type !== 'jet');
 }
 export const PARTS = {};
 for (const d of defs) {
@@ -872,7 +920,10 @@ export const RENAMED_PARTS = Object.freeze({ srb_hammer: 'srb_maul', srb_spark: 
 /** The current id for a part id read from a save (renamed ids are mapped, everything else is returned as it is). */
 export function currentPartId(id) { return !PARTS[id] && RENAMED_PARTS[id] ? RENAMED_PARTS[id] : id; }
 /** What an engine's named propellant is made of: resource → share by mass. Methane and oxygen burn 3.6 to 1. */
-export const PROP_MIX = Object.freeze({ methalox: Object.freeze({ lox: 3.6 / 4.6, ch4: 1 / 4.6 }) });
+export const PROP_MIX = Object.freeze({ methalox: Object.freeze({ lox: 3.6 / 4.6, ch4: 1 / 4.6 }), jetox: Object.freeze({ jet: 1 / 3.3, ox: 2.3 / 3.3 }) });
+/** Mixes whose liquids may come from different tanks of the engine's section (jet fuel and oxidiser have tanks of
+ *  their own). The others (methalox) burn only where one tank holds both. */
+export const POOLED_MIX = Object.freeze(new Set(['jetox']));
 export function partDef(id) { const d = PARTS[id]; if (!d) throw new Error('Unknown part ' + id); return d; }
 
 // ---------------------------------------------------------------------- air ratings (docs/AERO_BREAKUP.md)

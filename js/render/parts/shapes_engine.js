@@ -31,6 +31,7 @@ export function nozzleExits(def) {
   if (v === 'spike') return [{ x: 0, y, z: 0, r: r * 0.55 }];
   if (v === 'ion') return [{ x: 0, y, z: 0, r: r * 0.5 }];
   if (v === 'jet' || v === 'ramjet') return [{ x: 0, y, z: 0, r: r * 0.6 }];
+  if (v === 'dualcycle') { const c = r * 0.45 / Math.SQRT2; return [[1, 1], [-1, 1], [-1, -1], [1, -1]].map(([sx, sz]) => ({ x: sx * c, y: y + def.h * 0.012, z: sz * c, r: r * 0.29 })); }
   if (v === 'nuclear') return [{ x: 0, y, z: 0, r: r * 0.5 }];
   if (e.ispVac > 500) return [{ x: 0, y, z: 0, r: r * 0.62 }];
   return [{ x: 0, y, z: 0, r: r * (e.ispAtm < 150 ? 0.9 : 0.74) }];
@@ -109,6 +110,7 @@ export function engine(def, g, pb) {
   if (e.rings) return ringCluster(def, g, pb);
   if (v === 'ion') return ion(def, g, pb);
   if (v === 'jet' || v === 'ramjet') return jet(def, g, pb);
+  if (v === 'dualcycle') return dualCycle(def, g, pb);
   if (v === 'spike') return spike(def, g, pb);
   if (v === 'nuclear') return nuclear(def, g, pb, false);
   if (e.ispVac > 500 && e.type === 'liquid') return nuclear(def, g, pb, true);
@@ -334,6 +336,53 @@ function jet(def, g, pb) {
   gp.rev(cone.reverse().map((p, i) => [p[0], p[1], i ? undefined : 0x4a4640]), 'metal', { crease: 0.9 });
   if (pb.med) gp.around(np, a => gp.box(0.008, (yN - y0) * 0.9, rE * 0.05, P.iron, mul(Mrad(a, (rE + rN) / 2 + 0.01, (y0 - yN) / 2, -Math.atan2(rN - rE, yN - y0)), M(0, 0, 0)), 'metal'), Math.PI / np);
   gp.build(gim);
+}
+
+// ---------------------------------------------------------------------------------------------
+// Dual-cycle engine (Petrel): a long cowl that ends in a fluted white shroud, and inside it four rocket bells in a
+// square on a recessed thrust bulkhead, with the plumbing between them. The same bells fire breathing air and on
+// the engine's own oxidizer. Exits from nozzleExits (four, at 45°).
+// ---------------------------------------------------------------------------------------------
+function dualCycle(def, g, pb) {
+  const { h, r } = def, y0 = -h / 2, exits = nozzleExits(def), rE = exits[0].r, rT = rE * 0.3;
+  const yU = mountPlate(pb, def);
+  const rIn = r * 0.92, ySh = y0 + h * 0.42, yPlate = y0 + h * 0.36, yRim = y0;
+  // cowl, drawn upward so it faces out (a profile faces out where it climbs): from the bulkhead down the dark inner
+  // wall, round the shroud's lip, up the white shroud (slightly proud of the cowl), then the graphite cowl with a
+  // teal band under the mount
+  pb.rev([[rIn, yPlate, P.gun], [rIn, yRim + 0.006], [r * 0.99, yRim], [r * 1.02, yRim + 0.004, P.hull], [r * 1.035, yRim + h * 0.02],
+    [r * 1.035, ySh], [r, ySh + 0.03, P.graphite], [r, yU - h * 0.056], [r, yU - h * 0.055, P.teal], [r, yU - h * 0.036], [r, yU - h * 0.035, P.graphite], [r, yU]],
+    'hull', { crease: 0.5 });
+  pb.disc(rIn, yPlate, false, P.soot, 'metal');
+  // the fluted rim (the shroud's trailing edge) and panel seams down the shroud
+  pb.around(24, a => pb.rbox(0.022, h * 0.075, r * 0.1, 0.01, P.shade, Mrad(a, r * 1.04, yRim + h * 0.04), 'hull'), Math.PI / 24);
+  if (pb.med) {
+    pb.around(8, a => pb.box(0.006, ySh - yRim - h * 0.12, 0.012, P.shade, Mrad(a, r * 1.037, (ySh + yRim + h * 0.1) / 2), 'paint'));
+    pb.decalBand('dash', r * 1.035, ySh - h * 0.03, 0.02);
+    pb.decal('danger', r, yU - h * 0.12, 0.9, r * 0.55); pb.decal('n05', r, yU - h * 0.15, 2.6, r * 0.3);
+    // outside plumbing along the cowl: a pump housing and lines running back to the shroud
+    pb.rbox(r * 0.2, h * 0.16, r * 0.5, 0.02, P.iron, Mrad(Math.PI * 1.5, r * 0.98, yU - h * 0.2), 'metal');
+    for (const a of [0.5, 1.1, 2.7, 3.5, 4.2, 5.5]) pb.tube([[Math.cos(a) * r * 1.0, yU - h * 0.07, Math.sin(a) * r * 1.0], [Math.cos(a + 0.08) * r * 1.03, (yU + ySh) / 2, Math.sin(a + 0.08) * r * 1.03], [Math.cos(a + 0.12) * r * 1.0, ySh + 0.05, Math.sin(a + 0.12) * r * 1.0]], 0.014, a > 3 ? P.copper : P.steel, 'metal', { seg: 5 });
+  }
+  // four bells on a shared gimbal, chambers just under the bulkhead
+  const bellLen = h * 0.26, yE = exits[0].y, yT = yE + bellLen, chLen = h * 0.075, yPivot = yT + chLen + 0.03;
+  const gim = sub(g, 'gimbal', 0, yPivot, 0), gp = new PB(pb.q);
+  for (const ex of exits) {
+    const off = M(ex.x, -yPivot, ex.z);
+    addChamber(gp, rT, yT, chLen, { m: off });
+    addBell(gp, rT, rE, yT, yE, { hoops: 1, m: off, seg: pb.hi ? 24 : pb.med ? 16 : 10, rings: pb.hi ? 10 : undefined, tube: 5 });
+  }
+  gp.build(gim);
+  // between and behind the bells: a central turbopump, feed lines from the bulkhead to each chamber, a struts frame
+  addPump(pb, 0, 0, yT + chLen * 0.2, yPlate, r * 0.08, { color: P.steel });
+  for (const [i, ex] of exits.entries()) {
+    const d = Math.hypot(ex.x, ex.z), ux = ex.x / d, uz = ex.z / d, rc = rT * 2.1;
+    pb.rod([ex.x * 1.6, yPlate, ex.z * 1.6], [ex.x + ux * rc, yT + chLen * 0.6, ex.z + uz * rc], clamp(r * 0.02, 0.01, 0.03), P.steel, 'metal', 6);
+    if (pb.med) {
+      pb.tube([[ex.x * 0.5 - uz * 0.08, yPlate - 0.01, ex.z * 0.5 + ux * 0.08], [ex.x * 0.75 - uz * 0.12, yT + chLen * 1.3, ex.z * 0.75 + ux * 0.12], [ex.x - uz * rc * 0.9, yT + chLen * 0.8, ex.z + ux * rc * 0.9]], rT * 0.32, i % 2 ? P.copper : P.brass, 'metal', { seg: 6 });
+      pb.tube([[0, yT + chLen * 0.5, 0], [ex.x * 0.5, yT + chLen * 0.7, ex.z * 0.5], [ex.x - ux * rc * 0.8, yT + chLen * 0.9, ex.z - uz * rc * 0.8]], rT * 0.25, P.iron, 'metal', { seg: 6 });
+    }
+  }
 }
 
 // ---------------------------------------------------------------------------------------------

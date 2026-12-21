@@ -17,6 +17,7 @@
 //   engineKind(def)                  → 'solid' | 'liquid' | 'nuclear' | 'ion' | 'jet'
 import * as THREE from '../lib/three.module.min.js';
 import { nozzleExitRadius } from './partmesh.js';
+import { engineNow } from '../core/parts.js';
 
 const LV0 = '#include <common>\n#include <logdepthbuf_pars_vertex>\n', LV1 = '#include <logdepthbuf_vertex>\n';
 const LF0 = '#include <common>\n#include <logdepthbuf_pars_fragment>\n', LF1 = '#include <logdepthbuf_fragment>\n';
@@ -30,9 +31,9 @@ const clamp01 = x => Math.min(1, Math.max(0, x));
 const lerp = (a, b, t) => a + (b - a) * t;
 const _c = new THREE.Color(), _v = new THREE.Vector3(), _p = new THREE.Vector3();
 
-/** Which exhaust look an engine part gets. */
-export function engineKind(def) {
-  const e = (def && def.engine) || {};
+/** Which exhaust look an engine part gets (in `mode`: a dual-cycle engine is a jet breathing air, a rocket on its own oxidiser). */
+export function engineKind(def, mode = 0) {
+  const e = (def && def.engine && engineNow(def, mode)) || {};
   if (e.type === 'solid' || e.type === 'ion' || e.type === 'nuclear' || e.type === 'jet') return e.type;
   if (e.ispVac > 500) return 'nuclear';
   return 'liquid';
@@ -140,8 +141,8 @@ const KINDS = {
  * level, a wide faint bell in vacuum. `info` = { kind, radius, light:[r,g,b] } and `level` (smoothed throttle)
  * let the scene drive smoke and ground light.
  */
-export function createPlume(def, exit = null) {
-  const kind = engineKind(def), look = kind === 'liquid' && def.engine && def.engine.prop === 'methalox' ? 'methalox' : kind, K = KINDS[look];
+export function createPlume(def, exit = null, mode = 0) {
+  const kind = engineKind(def, mode), look = kind === 'liquid' && def.engine && engineNow(def, mode).prop === 'methalox' ? 'methalox' : kind, K = KINDS[look];
   // `exit` ({x, y, z, r} from partmesh.nozzleExits) gives one plume per bell of a multi-nozzle engine; an array of
   // exits gives one instanced plume that draws a flame at each of them (the bells of one ring of a cluster)
   const spots = Array.isArray(exit) ? exit : null; if (spots) exit = { x: 0, y: spots[0].y, z: 0, r: spots[0].r };
