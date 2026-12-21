@@ -875,6 +875,12 @@ export function createBuilderScreen(app) {
     const c = pivotOf(p);
     return Math.atan2(-(hz - c.z), hx - c.x);
   }
+  /** The move tool's offset along one arrow: the vertical one slides along the surface (a part on a cone follows it
+   *  in and out), the others are plain offsets. */
+  function offsetAlong(id, v, t) {
+    if (!v.x && !v.z) return A.slideSubtree(craft, id, v.y * t);
+    return A.moveSubtree(craft, id, v.x * t, v.y * t, v.z * t);
+  }
   function pivotOf(p) { const parent = p.node === 'radial' && p.parent !== null ? craft.getPart(p.parent) : null; return parent ? { x: parent.pos.x, z: parent.pos.z } : { x: p.pos.x, z: p.pos.z }; }
   function beginGizmoDrag(handle, x, y) {
     const p = craft.getPart(selected); if (!p) return;
@@ -900,7 +906,7 @@ export function createBuilderScreen(app) {
       total = clamp(total, -30, 30);
       const step = total - gizmoDrag.applied;
       if (Math.abs(step) > 1e-6) {
-        const v = gizmoDrag.v; A.moveSubtree(craft, selected, v.x * step, v.y * step, v.z * step); gizmoDrag.applied = total; gizmoDrag.changed = true;
+        offsetAlong(selected, gizmoDrag.v, step); gizmoDrag.applied = total; gizmoDrag.changed = true;
         // collision check: remember the last offset that was clear of every other part
         const hits = A.collisions(craft, selected);
         if (hits.length) clash = { ids: new Set(hits.flatMap(h => [h.a, h.b])), with: hits[0].b };
@@ -915,8 +921,8 @@ export function createBuilderScreen(app) {
     if (!d.changed) { undoStack.pop(); return; }
     if (clash && d.handle !== 'ring') {
       // dropped inside another part: slide back to the last clear spot
-      const back = (d.free ?? 0) - d.applied, v = d.v, other = craft.getPart(clash.with);
-      A.moveSubtree(craft, selected, v.x * back, v.y * back, v.z * back);
+      const back = (d.free ?? 0) - d.applied, other = craft.getPart(clash.with);
+      offsetAlong(selected, d.v, back);
       toast(`That would push it into ${other ? partDef(other.type).name : 'another part'}: moved back to the last clear spot.`, 'warn');
       clash = null;
       if (Math.abs(d.free ?? 0) < 1e-6) { undoStack.pop(); syncMeshes(); syncBalance(); return; }
@@ -927,8 +933,10 @@ export function createBuilderScreen(app) {
   /** Test / keyboard access to the same edits the gizmos make. */
   function nudge(id, dx, dy, dz, { check = false } = {}) {
     if (!craft.getPart(id)) return false;
-    pushUndo(); A.moveSubtree(craft, id, dx, dy, dz);
-    if (check && A.collisions(craft, id).length) { A.moveSubtree(craft, id, -dx, -dy, -dz); undoStack.pop(); return false; }
+    // a purely vertical nudge slides along the surface, as the vertical arrow does
+    const move = k => (!dx && !dz ? A.slideSubtree(craft, id, k * dy) : A.moveSubtree(craft, id, k * dx, k * dy, k * dz));
+    pushUndo(); move(1);
+    if (check && A.collisions(craft, id).length) { move(-1); undoStack.pop(); return false; }
     changed({}); return true;
   }
   function spin(id, ang) { if (!craft.getPart(id)) return false; pushUndo(); A.rotateSubtree(craft, id, ang); changed({}); return true; }
