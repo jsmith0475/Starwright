@@ -959,9 +959,15 @@ export function createHud(app, act) {
     const node = el('div', { class: 'fl-inst fl-pop', data: { hud: 'panel', panel: panelKind } },
       el('div', { class: 'fl-pop-head' }, el('div', { class: 'sw-label', text: PANEL_TITLE[panelKind] || panelKind }),
         el('button', { class: 'sw-btn small ghost icon', text: '×', attrs: { type: 'button', 'aria-label': 'Close' }, on: { click: closePanel } })), body);
+    // A rebuild of the panel that is already open (staging, an action group, a finished objective... all trigger one)
+    // keeps where it was scrolled to: a fresh scroll box would start at the top and throw the player off the mission
+    // they are flying further down. Opening a panel still starts at the top.
+    const old = panel && panel.dataset.panel === panelKind ? panel.querySelector('.fl-pop-body') : null;
+    const scroll = old ? old.scrollTop : 0;
     if (panel) panel.replaceWith(node); else root.appendChild(node);
     panel = node;
     placePanel();
+    if (scroll) body.scrollTop = scroll;
   }
 
   // ---------------------------------------------------------------- per-frame update

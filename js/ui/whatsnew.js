@@ -35,6 +35,8 @@ const REPO_URL = 'https://github.com/jsmith0475/Starwright';
 export const RECENT_DAYS = 6;
 
 export const RELEASES = [
+  { id: 'panel-keeps-scroll', date: '2026-12-21', title: 'Flight panels stay where you scrolled',
+    text: 'Staging, an action group or a finished objective used to throw an open flight panel back to the top, so a mission further down the Missions panel (O) slid out of sight while you were flying it. The panel now stays where you scrolled it.' },
   { id: 'bug-hunt-fixes-3', date: '2026-12-05', title: 'Antenna range counts',
     text: 'Sending science home now needs a link: the craft must be within reach of its own dish or of the Tracking Station, so the bigger dishes and the station upgrades matter far from Verda. The Structure readout counts burn-out for methane engines, and Shearwater\'s long tank and engine cluster have heavier end rings to carry it. Landing on the smallest worlds no longer drifts into rising ground.' },
   { id: 'bug-hunt-fixes-2', date: '2026-12-05', title: 'Smaller faults put right',
