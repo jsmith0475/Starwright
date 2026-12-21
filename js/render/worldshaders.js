@@ -73,7 +73,10 @@ export function detailTexture() {
 // Shared GLSL
 // ------------------------------------------------------------------------------------------------------------
 export const COMMON_GLSL = /* glsl */`
-vec3 wSrgb(vec3 c) { return pow(c, vec3(2.2)); }
+// (clamped: with multisampling a varying can be evaluated just outside its triangle and come out a hair below 0; pow()
+// of a negative number is undefined and gave NaN in Firefox, which the bloom turned into flaring dots along coastlines,
+// where the sea bed lifted to the waterline makes thin triangles under dark water colours)
+vec3 wSrgb(vec3 c) { return pow(max(c, vec3(0.0)), vec3(2.2)); }
 // equirectangular lookup that matches bodybake.js; derivatives are taken from a seam-free coordinate
 vec4 wEquirect(sampler2D tex, vec3 d) {
   float u = atan(d.z, -d.x) * 0.15915494, v = acos(clamp(d.y, -1.0, 1.0)) * 0.31830989;
