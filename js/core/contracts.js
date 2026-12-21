@@ -433,6 +433,15 @@ function beenOk(been, log) {
 }
 const sciMatch = (o, r) => r && r.bodyId === o.bodyId && r.situation === o.situation && (!o.experiment || r.experiment === o.experiment);
 const tracked = v => v && v.type !== 'debris' && v.type !== 'flag';
+/** What a station contract counts on a vessel: seats, docking ports, ports docked, power, an antenna. */
+function stationKit(vessel) {
+  const defs = partDefs(vessel);
+  let seats = 0, ports = 0, docked = 0;
+  for (const d of defs) { seats += d.crew || 0; if (d.dock) ports++; }
+  const parts = vessel.parts instanceof Map ? vessel.parts.values() : [];
+  for (const part of parts) if (part && part.dockedTo !== null && part.dockedTo !== undefined) docked++;
+  return { seats, ports, docked, power: defs.some(d => d.solar || d.generator), antenna: defs.some(d => d.antenna) };
+}
 
 // → true when the objective is satisfied by this event.
 function evaluate(o, ev) {
@@ -508,12 +517,8 @@ function evaluate(o, ev) {
       const info = ok ? orbitInfo(vessel, world) : null;
       ok = ok && !!info && info.pe >= (o.peMin || 0);
       if (ok) {
-        const defs = partDefs(vessel);
-        let seats = 0, ports = 0, docked = 0;
-        for (const d of defs) { seats += d.crew || 0; if (d.dock) ports++; }
-        const parts = vessel.parts instanceof Map ? vessel.parts.values() : [];
-        for (const part of parts) if (part && part.dockedTo !== null && part.dockedTo !== undefined) docked++;
-        ok = seats >= o.seats && ports >= (o.ports || 2) && docked >= 2 && defs.some(d => d.solar || d.generator) && defs.some(d => d.antenna);
+        const s = stationKit(vessel);
+        ok = s.seats >= o.seats && s.ports >= (o.ports || 2) && s.docked >= 2 && s.power && s.antenna;
       }
       o.held = ok ? (o.held || 0) + 1 : 0;
       return o.held >= (o.hold || 1);
@@ -532,54 +537,115 @@ function evaluate(o, ev) {
   }
 }
 
+// ---------------------------------------------------------------------------------------------
+// Conditions: what an objective asks for, one line each, for the mission tracker and Mission Control
+// ---------------------------------------------------------------------------------------------
+const kmNum = m => (Math.round(m / 100) / 10).toLocaleString('en-US');
+const kmRange = (a, b) => `${kmNum(a)}–${km(b)}`;
+// a live distance keeps a short, steady width: one decimal below 100 km, whole kilometres above
+const kmNow = m => (!Number.isFinite(m) ? 'escaping' : m < 0 ? 'below ground'
+  : m >= 100000 ? Math.round(m / 1000).toLocaleString('en-US') + ' km' : km(m));
+const crewText = n => (n > 1 ? `At least ${n} Pips aboard` : 'A Pip aboard');
+const NEED_TEXT = { antenna: 'An antenna aboard', solar: 'A solar panel aboard' };
+
 /**
- * Live read-out of one objective for the vessel being flown, for the in-flight mission tracker:
- * { frac: 0..1 | null, text } (text '' when there is nothing useful to show). Pure; never changes the objective.
+ * What an objective asks for, as fixed lines: { conditions: [{ text, ok, now }], status: { text, ok } | null }.
+ * The lines (how many, and their text) depend only on the objective, never on the vessel, so a panel builds them
+ * once and in flight only the ticks and the read-outs change: the card keeps its height. (A single read-out
+ * sentence whose words came and went as the numbers changed made the in-flight panel jump up and down.)
+ * With a vessel, ok says whether the line is met now and now is the vessel's figure ('—' when it is elsewhere);
+ * without one (Mission Control) ok is null and now ''. status is one more fixed line for objectives flown to a
+ * moment or held for a while ("Stage it now", "Holding: 1 of 2 s"); null for the others. Objectives that are a
+ * single event (a flyby, a landing, a flag, science, a plain recovery) have no lines. Pure: never changes o.
  */
-export function objectiveProgress(o, vessel, world = null) {
-  if (!o) return { frac: null, text: '' };
-  if (o.done) return { frac: 1, text: 'done' };
-  const c01 = x => Math.max(0, Math.min(1, x));
+export function objectiveConditions(o, vessel = null, world = null) {
+  const out = { conditions: [], status: null };
+  if (!o || o.done) return out;
   const v = tracked(vessel) ? vessel : null;
-  const here = v && idOf(v.body) === o.bodyId;
-  const away = o.bodyId && v && !here ? `not at ${bodyName(o.bodyId)}` : '';
+  const here = !!v && (!o.bodyId || idOf(v.body) === o.bodyId);
+  const line = (text, ok, now = '') => out.conditions.push(v ? { text, ok: !!ok, now } : { text, ok: null, now: '' });
+  const status = (text, ok) => { out.status = v ? { text, ok: !!ok } : { text: '', ok: null }; };
+  const crewLine = n => { const c = v ? crewNames(v).length : 0; line(crewText(n), c >= n, `${c} aboard`); };
+  // orbit and station: not there, not in orbit yet, holding, or what is left to do
+  const holdStatus = allOk => {
+    if (!here) status(`Not at ${bodyName(o.bodyId)}`, false);
+    else if (v.situation !== 'orbit') status('Not in orbit yet', false);
+    else if (o.held > 0) status(`Holding: ${o.held} of ${o.hold || 1} s`, true);
+    else status(`Hold ${allOk ? 'it' : 'all of them'} for ${o.hold || 1} s`, allOk);
+  };
   switch (o.kind) {
     case 'reach': {
-      if (!v) return { frac: 0, text: '' };
-      if (!here) return { frac: 0, text: away };
-      if (o.crew && crewNames(v).length < o.crew) return { frac: 0, text: 'needs a Pip aboard' };
-      const alt = Math.max(0, altitudeOf(v));
-      return { frac: c01(alt / o.altMin), text: `${km(alt)} of ${km(o.altMin)}` };
+      const alt = here ? altitudeOf(v) : 0;
+      line(`Altitude above ${km(o.altMin)}`, here && alt >= o.altMin, here ? kmNow(Math.max(0, alt)) : '—');
+      if (o.crew) crewLine(o.crew);
+      break;
     }
     case 'stageTest': {
-      if (!v || !here) return { frac: 0, text: away };
-      const alt = altitudeOf(v), spd = speedOf(v);
-      const altOk = alt >= o.altMin && alt <= o.altMax, spdOk = spd >= o.spdMin && spd <= o.spdMax;
-      return { frac: (altOk ? 0.5 : 0) + (spdOk ? 0.5 : 0), text: `altitude ${km(Math.max(0, alt))} ${altOk ? 'in' : 'outside'} the window, speed ${Math.round(spd)} m/s ${spdOk ? 'in' : 'outside'} the window` + (altOk && spdOk ? ': stage now' : '') };
+      // the window is in surface speed (over the ground, what evaluate() checks), not orbital speed: say so
+      const alt = here ? altitudeOf(v) : 0, spd = here ? speedOf(v) : 0;
+      const altOk = here && alt >= o.altMin && alt <= o.altMax, spdOk = here && spd >= o.spdMin && spd <= o.spdMax;
+      line(`Altitude ${kmRange(o.altMin, o.altMax)}`, altOk, here ? kmNow(Math.max(0, alt)) : '—');
+      line(`Surface speed ${o.spdMin}–${o.spdMax} m/s`, spdOk, here ? Math.round(spd) + ' m/s' : '—');
+      if (!here) status(`Not at ${bodyName(o.bodyId)}`, false);
+      else status(altOk && spdOk ? 'Stage it now' : 'Stage it when both are met', altOk && spdOk);
+      break;
     }
-    case 'orbit':
+    case 'orbit': {
+      const info = here ? orbitInfo(v, world) : null;
+      const ap = info ? info.ap : NaN, pe = info ? info.pe : NaN, inc = info ? info.inc : NaN;
+      const escaping = !Number.isFinite(ap) || ap < pe;
+      const apText = !info ? '—' : escaping ? 'escaping' : kmNow(ap), peText = info ? kmNow(pe) : '—';
+      let all = !!info && !escaping;
+      const check = (text, ok, now) => { all = all && !!ok; line(text, ok, now); };
+      // a circular band (high point no lower than the low point's floor) reads "below"; a stretched one gives both ends
+      if (o.apMin <= o.peMin) check(`High point below ${km(o.apMax)}`, !!info && !escaping && ap <= o.apMax, apText);
+      else check(`High point ${kmRange(o.apMin, o.apMax)}`, !!info && !escaping && ap >= o.apMin && ap <= o.apMax, apText);
+      if (o.peMax == null) check(`Low point above ${km(o.peMin)}`, !!info && pe >= o.peMin, peText);
+      else check(`Low point ${kmRange(o.peMin, o.peMax)}`, !!info && pe >= o.peMin && pe <= o.peMax, peText);
+      if (o.incMax != null) {
+        const lo = o.incMin || 0;
+        check(lo > 0 ? `Inclination ${lo}–${o.incMax}°` : `Inclination under ${o.incMax}°`, !!info && inc >= lo && inc <= o.incMax, info ? Math.round(inc) + '°' : '—');
+      }
+      if (o.uncrewed) {
+        const c = v ? crewNames(v).length : 0;
+        check('No crew aboard', c === 0, `${c} aboard`);
+        check('Engines off', v && !(v.thrust > 0));
+      }
+      if (o.needs) { const defs = v ? partDefs(v) : []; for (const n of o.needs) check(NEED_TEXT[n] || `A ${n} aboard`, defs.some(d => d[n])); }
+      holdStatus(all);
+      break;
+    }
     case 'station': {
-      if (!v || !here) return { frac: 0, text: away };
-      const info = v.situation === 'orbit' ? orbitInfo(v, world) : null;
-      if (!info) return { frac: 0, text: 'not in orbit yet' };
-      if (o.held > 0) return { frac: c01(o.held / (o.hold || 1)), text: `holding: ${o.held} of ${o.hold || 1} s` };
-      const bits = [`high point ${km(info.ap)}`, `low point ${km(info.pe)}`];
-      if (o.kind === 'orbit') {
-        if (info.ap < o.apMin) bits[0] += ' (too low)'; else if (info.ap > o.apMax) bits[0] += ' (too high)';
-        if (info.pe < o.peMin) bits[1] += ' (too low)'; else if (o.peMax != null && info.pe > o.peMax) bits[1] += ' (too high)';
-        if (o.incMax != null && (info.inc < (o.incMin || 0) || info.inc > o.incMax)) bits.push(`tilt ${Math.round(info.inc)}° (wrong)`);
-      } else if (info.pe < (o.peMin || 0)) bits[1] += ' (too low)';
-      return { frac: 0.5, text: bits.join(', ') };
+      const info = here ? orbitInfo(v, world) : null;
+      const s = v ? stationKit(v) : { seats: 0, ports: 0, docked: 0, power: false, antenna: false };
+      const peMin = o.peMin || 0, ok = [
+        !!info && info.pe >= peMin, s.seats >= o.seats, s.ports >= (o.ports || 2) && s.docked >= 2, s.power, s.antenna, v && !(v.thrust > 0)];
+      line(`Low point above ${km(peMin)}`, ok[0], info ? kmNow(info.pe) : '—');
+      line(`Seats for ${o.seats}`, ok[1], `${s.seats} seats`);
+      line('Two vessels docked together', ok[2]);
+      line('Power: a solar panel or a generator', ok[3]);
+      line(NEED_TEXT.antenna, ok[4]);
+      line('Engines off', ok[5]);
+      holdStatus(ok.every(Boolean));
+      break;
     }
-    case 'drive':
-      return { frac: c01((o.driven || 0) / o.distance), text: `${km(o.driven || 0)} of ${km(o.distance)}` };
-    case 'flyby':
-    case 'land':
-    case 'flag':
-      return { frac: 0, text: away };
+    case 'drive': {
+      const wheels = v ? partDefs(v).some(d => d.wheel && d.wheel.drive > 0) : false;
+      line('Powered wheels', wheels);
+      line(`Drive ${km(o.distance)} on ${bodyName(o.bodyId)}`, (o.driven || 0) >= o.distance, km(o.driven || 0));
+      break;
+    }
+    case 'achieve':
+    case 'recover':
+      if (o.crew) crewLine(o.crew);
+      break;
+    case 'rescue':
+      line(`${o.name} aboard`, v && crewNames(v).includes(o.name));
+      break;
     default:
-      return { frac: null, text: '' };
+      break;
   }
+  return out;
 }
 
 // ---------------------------------------------------------------------------------------------

@@ -3,7 +3,7 @@
 import { el, clear, fmt, icon } from './dom.js';
 import { interiorFrame } from './interior.js';
 import { MILESTONES, EXPERIMENTS } from '../core/career.js';
-import { VERDA_DAY } from '../core/contracts.js';
+import { VERDA_DAY, objectiveConditions } from '../core/contracts.js';
 import { rewardChip } from './careerui.js';
 
 const BODY_NAMES = { helion: 'Helion', cindra: 'Cindra', verda: 'Verda', pell: 'Pell', ost: 'Ost', rusk: 'Rusk', thal: 'Thal', tiv: 'Tiv' };
@@ -136,9 +136,15 @@ export function createMissionsScreen(app) {
     ];
   }
 
+  // each objective, and under an open one the conditions it asks for (the same lines the in-flight panel ticks)
   function objectives(k) {
-    return el('ul', { class: 'sw-objectives' }, k.objectives.map(o => el('li', { class: o.done ? 'done' : '', data: { done: o.done ? '1' : '0' } },
-      (() => { const i = icon(o.done ? 'check' : 'open'); return i; })(), el('span', { text: o.label }))));
+    return el('ul', { class: 'sw-objectives' }, k.objectives.map(o => {
+      const conds = o.done ? [] : objectiveConditions(o).conditions;
+      return el('li', { class: o.done ? 'done' : '', data: { done: o.done ? '1' : '0' } }, icon(o.done ? 'check' : 'open'),
+        el('div', { class: 'sw-objective' }, el('span', { text: o.label }),
+          conds.length ? el('div', { class: 'sw-conds' }, el('div', { class: 'sw-conds-head', text: 'Conditions' }),
+            conds.map(c => el('div', { class: 'sw-cond', text: c.text }))) : null));
+    }));
   }
 
   function offerCard(k) {

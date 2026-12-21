@@ -23,8 +23,8 @@ import { el, clear, fmt, uiScale, tooltip } from './dom.js';
 import { stressLevel, stressPercent, describeJoint } from './stress.js';
 import { SYSTEM } from '../core/bodies.js';
 import { propIn } from '../core/vessel.js';
-import { EXPERIMENTS, SITUATION_NAMES, situationOf, programProgress } from '../core/career.js';
-import { objectiveProgress, VERDA_DAY } from '../core/contracts.js';
+import { EXPERIMENTS, SITUATION_NAMES, situationOf, programConditions } from '../core/career.js';
+import { objectiveConditions, VERDA_DAY } from '../core/contracts.js';
 import { renderPartThumbnail } from '../render/partmesh.js';
 import { drawGlyph } from './navball.js';
 
@@ -843,21 +843,30 @@ export function createHud(app, act) {
   function missionRows() {
     const c = app.career, rows = [], live = [];
     if (!c) return { rows: [el('div', { class: 'sw-empty', text: 'No program loaded.' })], live: null };
-    const gauge = (get) => {
-      const fill = el('i'), txt = el('span', { class: 'fl-ms-live' });
-      const bar = el('div', { class: 'sw-bar thin' }, fill);
-      const node = el('div', { class: 'fl-ms-gauge' }, bar, txt);
-      live.push(() => {
-        let p = null;
-        try { p = get(); } catch { p = null; }
-        const show = !!p && (p.text || p.frac != null);
-        setCls(node, 'sw-hidden', !show);
-        if (!show) return;
-        setCls(bar, 'sw-hidden', p.frac == null);
-        if (p.frac != null) setW(fill, p.frac);
-        setText(txt, p.text || '');
+    // "Conditions" and one fixed line per condition (tick, what is asked, the vessel's figure), then the status line
+    // if the objective has one. The lines come from base (no vessel), so how many there are and what they say never
+    // change in flight: only the ticks, their colour (amber → green) and the figures do, and the card keeps its
+    // height. (A read-out sentence whose words came and went as the numbers changed made the panel jump.)
+    const conditions = (base, get) => {
+      if (!base.conditions.length && !base.status) return null;
+      const lines = base.conditions.map(cond => {
+        const tick = el('span', { class: 'tick', text: '○' }), now = el('span', { class: 'fl-ms-live' });
+        return { row: el('div', { class: 'fl-ms-cond' }, tick, el('span', { class: 'txt', text: cond.text }), now), tick, now };
       });
-      return node;
+      const status = base.status ? el('div', { class: 'fl-ms-status' }) : null;
+      live.push(() => {
+        let r = null;
+        try { r = get(); } catch { r = null; }
+        lines.forEach((x, i) => {
+          const cond = r && r.conditions[i], ok = cond ? cond.ok : null;
+          setText(x.tick, ok ? '✓' : '○');
+          setCls(x.row, 'ok', ok === true); setCls(x.row, 'bad', ok === false);
+          setText(x.now, cond ? cond.now : '');
+        });
+        if (status) { const s = r && r.status; setText(status, s ? s.text : ''); setCls(status, 'ok', !!(s && s.ok)); }
+      });
+      return el('div', { class: 'fl-ms-conds' },
+        lines.length ? el('div', { class: 'fl-ms-cond-head', text: 'Conditions' }) : null, lines.map(x => x.row), status);
     };
     // -- a scenario game: its goal and objectives take the place of the flight program and contracts
     const scn = c.scenario && app.scenarios && app.scenarios.status ? app.scenarios.status() : null;
@@ -880,7 +889,7 @@ export function createHud(app, act) {
       rows.push(el('div', { class: 'fl-ms', data: { programStep: n.id } },
         el('div', { class: 'fl-ms-head' }, el('b', { text: n.title }), el('span', { class: 'fl-ms-tag', text: n.chapter })),
         el('div', { class: 'fl-ms-obj' }, el('span', { class: 'tick', text: '○' }), el('span', { text: n.desc })),
-        gauge(() => programProgress(n.id, lastVessel, lastWorld ? lastWorld.ut : 0)),
+        conditions(programConditions(n.id), () => programConditions(n.id, lastVessel, lastWorld ? lastWorld.ut : 0)),
         pay(r) ? el('div', { class: 'fl-ms-pay', text: pay(r) }) : null));
     } else rows.push(el('div', { class: 'sw-empty', text: 'Every mission of the flight program is flown. The system is yours.' }));
     // -- contracts
@@ -900,7 +909,7 @@ export function createHud(app, act) {
         el('div', { class: 'fl-ms-head' }, el('b', { text: k.title }), left),
         k.objectives.map(o => [
           el('div', { class: 'fl-ms-obj' + (o.done ? ' done' : ''), data: { done: o.done ? '1' : '0' } }, el('span', { class: 'tick', text: o.done ? '✓' : '○' }), el('span', { text: o.label })),
-          o.done ? null : gauge(() => objectiveProgress(o, lastVessel, lastWorld))]),
+          o.done ? null : conditions(objectiveConditions(o), () => objectiveConditions(o, lastVessel, lastWorld))]),
         el('div', { class: 'fl-ms-pay', text: pay(k.reward) })));
     }
     return { rows, live: () => { for (const f of live) f(); } };

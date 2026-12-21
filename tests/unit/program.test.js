@@ -1,8 +1,8 @@
 // The flight program (fixed chain of milestone missions) and the live read-outs the in-flight mission tracker shows.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Career, MILESTONES, PROGRAM, programStep, programProgress, milestoneDef } from '../../js/core/career.js';
-import { objectiveProgress } from '../../js/core/contracts.js';
+import { Career, MILESTONES, PROGRAM, programStep, programConditions, milestoneDef } from '../../js/core/career.js';
+import { objectiveConditions } from '../../js/core/contracts.js';
 import { SYSTEM } from '../../js/core/bodies.js';
 import { PARTS } from '../../js/core/parts.js';
 
@@ -71,36 +71,85 @@ test('finishing every step leaves no next mission', () => {
   assert.equal(st.next, null); assert.equal(st.done, st.total); assert.equal(c.nextProgramStep(), null);
 });
 
-test('live progress of program steps', () => {
-  assert.deepEqual(programProgress('alt_10km', ship({ altitude: 4200 })), { frac: 0.42, text: '4.2 km of 10 km' });
-  assert.equal(programProgress('alt_10km', ship({ altitude: 25000 })).frac, 1);
-  const sp = programProgress('reach_space', ship({ altitude: 36000 }));
-  assert.equal(sp.frac, 0.5); assert.match(sp.text, /36 km of 72 km/);
-  assert.equal(programProgress('first_launch', ship()), null, 'a step without a gauge');
-  assert.equal(programProgress('alt_10km', null), null);
-  const orb = programProgress('orbit_verda', ship({ situation: 'suborbital', orbit: { periapsis: verda.radius + 36000, apoapsis: verda.radius + 90000 } }));
-  assert.equal(orb.frac, 0.5); assert.match(orb.text, /low point 36 km, needs above 72 km/);
-  assert.equal(programProgress('orbit_verda', ship()).text, 'no orbit yet');
-  assert.match(programProgress('orbit_verda', ship({ getOrbit: () => ({ periapsis: verda.radius - 400000, apoapsis: verda.radius + 20000 }) })).text, /below ground/);
+test('program steps: fixed condition lines with a live read-out', () => {
+  const at = (id, over) => programConditions(id, ship(over)).conditions;
+  assert.deepEqual(at('alt_10km', { altitude: 4200 }), [{ text: 'Altitude above 10 km', ok: false, now: '4.2 km' }]);
+  assert.equal(at('alt_10km', { altitude: 25000 })[0].ok, true);
+  assert.deepEqual(at('reach_space', { altitude: 36000 }), [{ text: 'Altitude above 72 km', ok: false, now: '36 km' }]);
+  assert.equal(at('alt_10km', { body: { id: 'pell', radius: 2e5 } })[0].now, '—', 'at another world: no figure');
+  assert.deepEqual(programConditions('first_launch', ship()), { conditions: [], status: null }, 'a step that is simply done or not');
+  assert.deepEqual(programConditions('alt_10km'), { conditions: [{ text: 'Altitude above 10 km', ok: null, now: '' }], status: null }, 'without a vessel: the line alone');
+  // an orbit counts once the low point clears the air (the vessel's own test for "in orbit")
+  assert.deepEqual(at('orbit_verda', { situation: 'suborbital', orbit: { periapsis: verda.radius + 36000, apoapsis: verda.radius + 90000 } }),
+    [{ text: 'Low point above 72 km', ok: false, now: '36 km' }]);
+  assert.equal(at('orbit_verda', { situation: 'orbit', orbit: { periapsis: verda.radius + 80000, apoapsis: verda.radius + 90000 } })[0].ok, true);
+  assert.equal(at('orbit_verda', {})[0].now, '—', 'no orbit yet');
+  assert.equal(at('orbit_verda', { getOrbit: () => ({ periapsis: verda.radius - 400000, apoapsis: verda.radius + 20000 }) })[0].now, 'below ground');
 });
 
-test('live progress of contract objectives never changes them', () => {
-  const reach = { kind: 'reach', bodyId: 'verda', altMin: 12000, crew: 1, done: false, label: 'x' };
+const reach = { kind: 'reach', bodyId: 'verda', altMin: 12000, crew: 1, done: false, label: 'x' };
+const stageTest = { kind: 'stageTest', part: 'srb_ember', bodyId: 'verda', altMin: 20000, altMax: 25000, spdMin: 440, spdMax: 500, done: false };
+const orbit = { kind: 'orbit', bodyId: 'verda', apMin: 75000, apMax: 120000, peMin: 75000, peMax: null, hold: 2, done: false };
+const satellite = { kind: 'orbit', bodyId: 'verda', apMin: 92000, apMax: 108000, peMin: 92000, peMax: 108000, incMin: 75, incMax: 105, uncrewed: true, needs: ['antenna', 'solar'], hold: 4, done: false };
+const station = { kind: 'station', bodyId: 'verda', seats: 4, ports: 2, peMin: 85000, hold: 3, done: false };
+const drive = { kind: 'drive', bodyId: 'verda', distance: 2000, driven: 500, done: false };
+const tour = { kind: 'achieve', been: { space: true }, crew: 3, done: false };
+const rescue = { kind: 'rescue', name: 'Old Tobble', done: false };
+const lowOrbit = { apoapsis: verda.radius + 200000, periapsis: verda.radius + 60000, inclination: 0 };
+
+test('contract objectives: fixed condition lines, ticked live, never changing the objective', () => {
   const before = JSON.stringify(reach);
-  assert.deepEqual(objectiveProgress(reach, ship({ altitude: 3000 })), { frac: 0.25, text: '3 km of 12 km' });
-  assert.equal(objectiveProgress(reach, ship({ altitude: 3000, parts: new Map([[1, { def: PARTS.pod_acorn, crew: [] }]]) })).text, 'needs a Pip aboard');
-  assert.match(objectiveProgress(reach, ship({ body: { id: 'pell', radius: 2e5 } })).text, /not at Verda/);
+  assert.deepEqual(objectiveConditions(reach, ship({ altitude: 3000 })), { conditions: [
+    { text: 'Altitude above 12 km', ok: false, now: '3 km' }, { text: 'A Pip aboard', ok: true, now: '1 aboard' }], status: null });
+  assert.deepEqual(objectiveConditions(reach, ship({ altitude: 3000, parts: new Map([[1, { def: PARTS.pod_acorn, crew: [] }]]) })).conditions[1],
+    { text: 'A Pip aboard', ok: false, now: '0 aboard' });
+  assert.equal(objectiveConditions(reach, ship({ body: { id: 'pell', radius: 2e5 } })).conditions[0].now, '—', 'at another world');
   assert.equal(JSON.stringify(reach), before);
-  assert.deepEqual(objectiveProgress({ ...reach, done: true }, ship()), { frac: 1, text: 'done' });
-  const orbit = { kind: 'orbit', bodyId: 'verda', apMin: 80000, apMax: 120000, peMin: 75000, peMax: null, hold: 2, done: false };
-  assert.equal(objectiveProgress(orbit, ship({ situation: 'suborbital' })).text, 'not in orbit yet');
-  const o = { apoapsis: verda.radius + 200000, periapsis: verda.radius + 60000, inclination: 0 };
-  const t = objectiveProgress(orbit, ship({ situation: 'orbit', orbit: o }), { ut: 0 }).text;
-  assert.match(t, /high point 200 km \(too high\)/); assert.match(t, /low point 60 km \(too low\)/);
-  assert.equal(objectiveProgress({ ...orbit, held: 1 }, ship({ situation: 'orbit', orbit: o }), { ut: 0 }).text, 'holding: 1 of 2 s');
-  assert.deepEqual(objectiveProgress({ kind: 'drive', bodyId: 'verda', distance: 2000, driven: 500 }, ship()), { frac: 0.25, text: '0.5 km of 2 km' });
-  assert.deepEqual(objectiveProgress({ kind: 'recover', been: 'space' }, ship()), { frac: null, text: '' });
-  assert.deepEqual(objectiveProgress(null, null), { frac: null, text: '' });
+  assert.deepEqual(objectiveConditions({ ...reach, done: true }, ship()), { conditions: [], status: null }, 'a done objective has nothing left to ask');
+  assert.deepEqual(objectiveConditions(reach), { conditions: [{ text: 'Altitude above 12 km', ok: null, now: '' }, { text: 'A Pip aboard', ok: null, now: '' }], status: null },
+    'Mission Control (no vessel): the lines alone');
+
+  // the field test: an altitude window and a surface-speed window, and when to stage
+  const fly = over => objectiveConditions(stageTest, ship(over));
+  assert.deepEqual(fly({ altitude: 21300, airspeed: 512 }), { conditions: [
+    { text: 'Altitude 20–25 km', ok: true, now: '21.3 km' }, { text: 'Surface speed 440–500 m/s', ok: false, now: '512 m/s' }],
+    status: { text: 'Stage it when both are met', ok: false } });
+  assert.deepEqual(fly({ altitude: 21300, airspeed: 470 }).status, { text: 'Stage it now', ok: true });
+  assert.equal(fly({ altitude: 21300, airspeed: 470, orbitalSpeed: 690 }).conditions[1].ok, true, 'surface speed counts, not orbital speed');
+  assert.deepEqual(fly({ body: { id: 'pell', radius: 2e5 } }).status, { text: 'Not at Verda', ok: false });
+
+  // an orbit: a line for each limit, then holding
+  const r = objectiveConditions(orbit, ship({ situation: 'orbit', orbit: lowOrbit }), { ut: 0 });
+  assert.deepEqual(r.conditions, [{ text: 'High point below 120 km', ok: false, now: '200 km' }, { text: 'Low point above 75 km', ok: false, now: '60 km' }]);
+  assert.deepEqual(r.status, { text: 'Hold all of them for 2 s', ok: false });
+  assert.equal(objectiveConditions(orbit, ship({ situation: 'suborbital' })).status.text, 'Not in orbit yet');
+  assert.deepEqual(objectiveConditions({ ...orbit, held: 1 }, ship({ situation: 'orbit', orbit: lowOrbit }), { ut: 0 }).status, { text: 'Holding: 1 of 2 s', ok: true });
+  assert.deepEqual(objectiveConditions(satellite).conditions.map(c => c.text),
+    ['High point below 108 km', 'Low point 92–108 km', 'Inclination 75–105°', 'No crew aboard', 'Engines off', 'An antenna aboard', 'A solar panel aboard']);
+  assert.deepEqual(objectiveConditions(station).conditions.map(c => c.text),
+    ['Low point above 85 km', 'Seats for 4', 'Two vessels docked together', 'Power: a solar panel or a generator', 'An antenna aboard', 'Engines off']);
+
+  // the rest
+  assert.deepEqual(objectiveConditions(drive, ship()).conditions, [{ text: 'Powered wheels', ok: false, now: '' }, { text: 'Drive 2 km on Verda', ok: false, now: '0.5 km' }]);
+  assert.deepEqual(objectiveConditions(tour, ship()).conditions, [{ text: 'At least 3 Pips aboard', ok: false, now: '1 aboard' }]);
+  assert.deepEqual(objectiveConditions(rescue, ship()).conditions, [{ text: 'Old Tobble aboard', ok: false, now: '' }]);
+  assert.deepEqual(objectiveConditions({ kind: 'recover', been: { space: true } }, ship()), { conditions: [], status: null });
+  assert.deepEqual(objectiveConditions({ kind: 'land', bodyId: 'pell' }, ship()), { conditions: [], status: null });
+  assert.deepEqual(objectiveConditions(null, null), { conditions: [], status: null });
+});
+
+test('the condition lines never come or go in flight: only ticks and figures change, so the panel keeps its height', () => {
+  const states = [null, ship(), ship({ altitude: 21300, airspeed: 470 }), ship({ situation: 'orbit', orbit: lowOrbit }), ship({ situation: 'suborbital' }),
+    ship({ body: { id: 'pell', radius: 2e5 } }), ship({ type: 'debris' }), ship({ thrust: 5000, parts: new Map() })];
+  const shape = r => JSON.stringify({ lines: r.conditions.map(c => c.text), status: !!r.status });
+  for (const o of [reach, stageTest, orbit, satellite, station, drive, tour, rescue, { ...orbit, held: 1 }]) {
+    const base = shape(objectiveConditions(o));
+    for (const v of states) assert.equal(shape(objectiveConditions(o, v, { ut: 0 })), base, o.kind);
+  }
+  for (const step of PROGRAM) {
+    const base = shape(programConditions(step.id));
+    for (const v of states) assert.equal(shape(programConditions(step.id, v, 0)), base, step.id);
+  }
 });
 
 // ---------------------------------------------------------------------- starting parts and the first missions

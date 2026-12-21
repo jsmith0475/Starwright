@@ -167,7 +167,14 @@ if (want('contract')) {
   ok(text.includes(reach.title) && /Two Rungs/.test(text), 'and lists the active contracts');
   ok(await page.locator('.fl-pop[data-panel="missions"] .fl-ms[data-contract="cT"] .fl-ms-obj').count() === 2 && await page.locator('.fl-pop[data-panel="missions"] .fl-ms-obj.done').count() === 0, 'each objective is a line, none ticked yet');
   ok(/\d+ days left/i.test(text), 'with the time left on the deadline');
-  ok(await page.locator('.fl-pop[data-panel="missions"] .fl-ms[data-contract="cT"] .fl-ms-live').first().innerText() === '0 km of 3 km', 'the read-out starts at the pad (0 km of 3 km)');
+  const cardT = '.fl-pop[data-panel="missions"] .fl-ms[data-contract="cT"]';
+  const conds = () => E(s => [...document.querySelectorAll(s + ' .fl-ms-cond')].map(n => ({ text: n.querySelector('.txt').textContent, ok: n.classList.contains('ok'), bad: n.classList.contains('bad') })), cardT);
+  const cardH = () => E(s => document.querySelector(s).getBoundingClientRect().height, cardT);
+  const lines = await conds();
+  ok(lines.length === 4 && lines[0].text === 'Altitude above 3 km' && lines[1].text === 'A Pip aboard', 'each open objective lists its conditions, one line each');
+  ok(lines[0].bad && lines[1].ok, 'ticked live: the altitude is not met yet (amber), the Pip aboard is (green)');
+  ok(await page.locator(cardT + ' .fl-ms-live').first().innerText() === '0 km', 'the read-out starts at the pad (0 km)');
+  const padH = await cardH();
   await shot('05-flight-tracker-pad');
   await key('KeyO');
   ok(await page.locator('.fl-pop[data-panel="missions"]').count() === 0, 'O closes the tracker');
@@ -183,8 +190,9 @@ if (want('contract')) {
   await key('KeyZ'); await key('Space');
   ok(await ff(20, 'v && v.altitude > 600'), 'the Hopper lifts off');
   await page.waitForTimeout(250);
-  const mid = await page.locator('.fl-pop[data-panel="missions"] .fl-ms[data-contract="cT"] .fl-ms-live').first().innerText();
-  ok(/^(0\.[6-9]|[12](\.\d)?) km of 3 km$/.test(mid), 'the read-out follows the climb (' + mid + ')');
+  const mid = await page.locator(cardT + ' .fl-ms-live').first().innerText();
+  ok(/^(0\.[6-9]|[12](\.\d)?) km$/.test(mid), 'the read-out follows the climb (' + mid + ')');
+  { const h = await cardH(); ok(Math.abs(h - padH) < 0.5, `the card keeps its height while the figures change (${Math.round(padH)} px at the pad, ${Math.round(h)} px climbing)`); }
   let t = await toasts();
   ok(t.some(x => /^Milestone: Light the Fuse/.test(x)), 'lifting off flies the first program mission');
   ok(t.some(x => /^Next mission: Above the Weather/.test(x)), 'and the next mission is announced');

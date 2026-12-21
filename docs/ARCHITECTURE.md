@@ -996,10 +996,14 @@ Missions are two things, shown together: the **flight program** (a fixed chain, 
   giants). Flags and the like stay plain milestones outside the chain.
 - `programStep(id)`, `career.programStatus()` → `{steps: [{...step, done}], next, done, total, chapter}`,
   `career.nextProgramStep()`, `career.programRewards(step)` (funds and reputation only in career, science not in
-  sandbox), `programProgress(id, vessel, ut)` → `{frac, text}` or null (altitude and low-point gauges for the tracker).
-- `objectiveProgress(objective, vessel, world)` in `contracts.js` → `{frac, text}`: the live read-out of a contract
-  objective (altitude of a `reach`, the window of a part test, orbit numbers with what is wrong, hold seconds,
-  distance driven). Pure: it never changes the objective.
+  sandbox), `programConditions(id, vessel, ut)` → `{conditions, status: null}` (the altitude or low-point line a
+  step asks for; none for steps that are simply done or not).
+- `objectiveConditions(objective, vessel, world)` in `contracts.js` → `{conditions: [{text, ok, now}], status:
+  {text, ok} | null}`: what a contract objective asks for, one line per condition (the altitude and surface-speed
+  windows of a part test, each orbit limit, crew aboard, distance driven, …), plus a status line for objectives
+  staged at a moment or held for a while ("Stage it now", "Holding: 1 of 2 s"). The lines depend only on the
+  objective, so the in-flight tracker builds them once and only ticks and figures change: the panel keeps its
+  height. Without a vessel (Mission Control) `ok` is null and `now` empty. Pure: it never changes the objective.
 
 ### Screens
 - **Title menu**: `[data-action="missions"]` → `openTitleMissions(app)` (`hub.js`). A career save is loaded and opened

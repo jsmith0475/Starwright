@@ -420,14 +420,16 @@ Solid fuel and heat-shield ablator cannot be pumped.
     after them every other world of the Helion system. Nothing to sign and no deadline: fly it and it counts. It is
     tracked in every game mode; a career is paid funds, science and reputation for each one.
   - **Contracts** (career only), described next.
-  In flight, the **Missions** button (or `O`) lists the next program mission and your active contracts, each
-  objective with a tick and a live read-out (altitude against the target, the orbit and what is wrong with it,
-  seconds held, time left on the deadline).
+  In flight, the **Missions** button (or `O`) lists the next program mission and your active contracts. Under each
+  open objective are its **conditions**, one line each with your vessel's current figure: amber while it is not
+  met, green with a tick once it is (a part test, for example, lists its altitude window and its **surface speed**
+  window, then says "Stage it now" when both are met). Orbit jobs list each limit and the seconds held; the deadline
+  sits beside the title. Mission Control lists the same conditions on every contract card.
 - **Contracts (Mission Board).** The board keeps three to five offers, growing with reputation,
   and you can hold three to five at once. Accepting pays an advance (a quarter of the fee);
   finishing every objective pays the rest plus science and reputation; missing the deadline or
   cancelling costs funds and reputation. Jobs include reaching an altitude with a Pip aboard,
-  test-firing a part inside an altitude and speed window, delivering an experiment result from a
+  test-firing a part inside an altitude and surface-speed window, delivering an experiment result from a
   named place, planting a flag, holding a given orbit, deploying a relay satellite, flying by or
   landing on another world, tourist round trips, and recovering a well-travelled vessel. Offers
   only ask for things your unlocked parts can do. In flight, a toast tells you when an objective

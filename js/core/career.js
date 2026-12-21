@@ -312,32 +312,36 @@ export const PROGRAM = Object.freeze(buildProgram());
 const PROGRAM_BY_ID = Object.fromEntries(PROGRAM.map(s => [s.id, s]));
 export function programStep(id) { return PROGRAM_BY_ID[id] || null; }
 /**
- * Live progress of a program step for the vessel being flown: { frac: 0..1, text } or null when the step has no
- * gauge (it is simply done or not). Pure: reads altitude / orbit numbers the vessel already carries.
+ * What a program step asks for that can be read off the vessel, as fixed lines in the shape objectiveConditions
+ * (contracts.js) gives: { conditions: [{ text, ok, now }], status: null }. The lines depend only on the step, so the
+ * in-flight panel keeps its height; with a vessel ok and now are live ('—' when it is at another world), without one
+ * ok is null and now ''. Steps that are simply done or not (a launch, a flyby, a landing) have none. Pure.
  */
-export function programProgress(id, vessel, ut = 0) {
-  if (!vessel || !PROGRAM_BY_ID[id]) return null;
-  const body = vessel.body || null, bodyId = idOf(body);
-  const alt = vesselAltitude(vessel);
-  const kmText = m => (m >= 100000 ? Math.round(m / 1000).toLocaleString('en-US') : (Math.round(m / 100) / 10).toLocaleString('en-US')) + ' km';
-  const clamp01 = x => Math.max(0, Math.min(1, x));
-  if (id === 'alt_10km') return bodyId === HOME_BODY ? { frac: clamp01(alt / 10000), text: `${kmText(Math.max(0, alt))} of 10 km` } : null;
-  if (id === 'reach_space') {
-    const top = body && body.atmo && Number.isFinite(body.atmo.height) ? body.atmo.height : 72000;
-    return bodyId === HOME_BODY ? { frac: clamp01(alt / top), text: `${kmText(Math.max(0, alt))} of ${kmText(top)}` } : null;
-  }
+export function programConditions(id, vessel = null, ut = 0) {
+  const out = { conditions: [], status: null };
   const step = PROGRAM_BY_ID[id];
-  if (step.kind === 'orbit' && step.bodyId === bodyId) {
-    const top = body && body.atmo && Number.isFinite(body.atmo.height) ? body.atmo.height : 0;
-    let o = null;
-    try { o = typeof vessel.getOrbit === 'function' ? vessel.getOrbit(Number.isFinite(ut) ? ut : 0) : null; } catch { o = null; }
-    if (!o) o = vessel.orbit || null;
-    const pe = o && Number.isFinite(o.periapsis) && body ? o.periapsis - (body.radius || 0) : null;
-    if (pe == null) return { frac: 0, text: 'no orbit yet' };
-    const need = top > 0 ? top : 1000;
-    return { frac: clamp01(pe / need), text: `low point ${pe < 0 ? 'below ground' : kmText(pe)}, needs ${top > 0 ? 'above ' + kmText(top) : 'to clear the ground'}` };
+  if (!step) return out;
+  const body = vessel ? vessel.body || null : null, bodyId = idOf(body);
+  const kmText = m => (m >= 100000 ? Math.round(m / 1000).toLocaleString('en-US') : (Math.round(m / 100) / 10).toLocaleString('en-US')) + ' km';
+  const line = (text, ok, now) => out.conditions.push(vessel ? { text, ok: !!ok, now } : { text, ok: null, now: '' });
+  if (id === 'alt_10km' || id === 'reach_space') {
+    const home = SYSTEM.byId[HOME_BODY];
+    const top = id === 'alt_10km' ? 10000 : home && home.atmo && Number.isFinite(home.atmo.height) ? home.atmo.height : 72000;
+    const here = bodyId === HOME_BODY, alt = here ? vesselAltitude(vessel) : 0;
+    line(`Altitude above ${kmText(top)}`, here && alt >= top, here ? kmText(Math.max(0, alt)) : '—');
+  } else if (step.kind === 'orbit' && step.bodyId) {
+    // the vessel's own test for "in orbit": the low point clears the air (5 km where there is none)
+    const world = SYSTEM.byId[step.bodyId];
+    const floor = world && world.atmo && Number.isFinite(world.atmo.height) ? world.atmo.height : 5000;
+    let o = null, pe = null;
+    if (vessel && bodyId === step.bodyId) {
+      try { o = typeof vessel.getOrbit === 'function' ? vessel.getOrbit(Number.isFinite(ut) ? ut : 0) : null; } catch { o = null; }
+      if (!o) o = vessel.orbit || null;
+      pe = o && Number.isFinite(o.periapsis) ? o.periapsis - (body.radius || 0) : null;
+    }
+    line(`Low point above ${kmText(floor)}`, pe != null && pe > floor, pe == null ? '—' : pe < 0 ? 'below ground' : kmText(pe));
   }
-  return null;
+  return out;
 }
 const HOME_MOONS = SYSTEM.byId[HOME_BODY] ? SYSTEM.byId[HOME_BODY].children.map(c => c.id) : ['pell', 'ost'];
 
