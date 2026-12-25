@@ -323,9 +323,12 @@ sound, with engines you feel, the quiet of vacuum, and music.
 the seat is a different experience from watching it from outside.
 
 **Today.** The game runs in a browser tab, from the hosted page or from a small local server
-started by a launcher script. The camera has four outside views and none inside. Sound is synthesised in the browser:
-engine rumble, wind and effects, with a simple ambient pad on the menus.
+started by a launcher script. On a Mac, `desktop/mac/build.sh` makes an app that needs neither a
+terminal nor a browser tab. It is not signed, so there is no download yet. The camera has four
+outside views and none inside. Sound is synthesised in the browser: engine rumble, wind and
+effects, with a simple ambient pad on the menus.
 
-**Building it.** Wrap the existing game in a desktop shell, with signed installers so the
+**Building it.** Sign the Mac app and offer it as a download (the steps are at the top of
+`desktop/mac/build.sh`). Wrap the game the same way for Windows, with a signed installer so the
 operating system does not warn about it. Model capsule interiors and working instruments.
 Extend the sound engine. Three separate jobs, for three different kinds of volunteer.
