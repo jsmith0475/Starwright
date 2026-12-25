@@ -354,6 +354,23 @@ network once it is on your machine. To update, run the same line again. Your sav
 in the browser and are kept. To uninstall, delete the `Starwright` folder and the shortcut.
 
 <details>
+<summary><b>On a Mac: a real app, with no Terminal window and no browser tab.</b></summary>
+
+You make it on your own Mac, for now. It needs Apple's command line tools
+(`xcode-select --install`) and a copy of this project. It is made for macOS 12 and newer, and so
+far it has been tried on macOS 27 only. In the project's folder, run:
+
+```sh
+desktop/mac/build.sh
+```
+
+Then drag `dist/Starwright.app` to your Applications folder. The app is the same game in a window
+of its own, so it works offline too. It keeps its own saved games. To bring one from the browser,
+use **Export save** there and **Import save** in the app, both under **Settings**.
+
+</details>
+
+<details>
 <summary><b>Rather not paste a command? Download and double-click instead.</b></summary>
 
 1. Click the green **Code** button at the top of this page, then **Download ZIP**.
